@@ -35,7 +35,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -85,12 +84,8 @@ fun WallpaperBackdrop(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            // Readability veil matching CarSurfaceRenderer scrim.
-            val scrim = if (isDark) {
-                Color(0x940C1010)
-            } else {
-                Color(0x88F5F8F7)
-            }
+            // Readability veil tinted with the active Pixel Material You background.
+            val scrim = MaterialTheme.colorScheme.background.copy(alpha = if (isDark) 0.58f else 0.54f)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -164,7 +159,9 @@ fun AppearanceSettingsCard(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(
-                                    if (isDark) Color(0x940C1010) else Color(0x88F5F8F7)
+                                    MaterialTheme.colorScheme.background.copy(
+                                        alpha = if (isDark) 0.58f else 0.54f
+                                    )
                                 ),
                         )
                     }

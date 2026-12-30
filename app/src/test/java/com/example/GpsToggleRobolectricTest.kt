@@ -93,8 +93,17 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
-    fun `update checker validates repo slugs and compares versions`() {
-        assertTrue(UpdateChecker.isValidRepoSlug("youssef/gps-toggle"))
+    fun `update checker defaults to you553ph553 GpsToggle and validates repo slugs`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        assertEquals("you553ph553/GpsToggle", UpdateChecker.DEFAULT_GITHUB_REPO)
+        assertEquals("you553ph553/GpsToggle", UpdateChecker.getSavedRepo(app))
+
+        UpdateChecker.saveRepo(app, "other/repo")
+        assertEquals("other/repo", UpdateChecker.getSavedRepo(app))
+        UpdateChecker.saveRepo(app, "")
+        assertEquals("you553ph553/GpsToggle", UpdateChecker.getSavedRepo(app))
+
+        assertTrue(UpdateChecker.isValidRepoSlug("you553ph553/GpsToggle"))
         assertFalse(UpdateChecker.isValidRepoSlug("invalid repo/with space"))
         assertFalse(UpdateChecker.isValidRepoSlug("only-owner"))
 

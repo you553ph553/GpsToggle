@@ -231,17 +231,11 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
             _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_repo_invalid))
             return false
         }
+        val effectiveRepo = trimmed.ifEmpty { UpdateChecker.DEFAULT_GITHUB_REPO }
         UpdateChecker.saveRepo(appContext, trimmed)
-        _uiState.update {
-            it.copy(
-                githubRepo = trimmed,
-                updateState = if (trimmed.isEmpty()) UpdateCheckResult.Idle else it.updateState,
-            )
-        }
-        if (trimmed.isNotEmpty()) {
-            _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_repo_saved))
-            checkForUpdates(silent = false)
-        }
+        _uiState.update { it.copy(githubRepo = effectiveRepo) }
+        _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_repo_saved))
+        checkForUpdates(silent = false)
         return true
     }
 

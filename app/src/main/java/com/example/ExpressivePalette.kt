@@ -37,9 +37,11 @@ object ExpressivePalette {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             return try {
                 if (isDarkMode) {
+                    val dynamicBg = ContextCompat.getColor(context, android.R.color.system_neutral1_900)
                     val offBg = ContextCompat.getColor(context, android.R.color.system_neutral1_800)
+                    val dynamicScrim = Color.argb(148, Color.red(dynamicBg), Color.green(dynamicBg), Color.blue(dynamicBg))
                     ExpressiveColors(
-                        background = ContextCompat.getColor(context, android.R.color.system_neutral1_900),
+                        background = dynamicBg,
                         surfaceTileOff = offBg,
                         surfaceTileOffOverWallpaper = Color.argb(214, Color.red(offBg), Color.green(offBg), Color.blue(offBg)),
                         onSurface = ContextCompat.getColor(context, android.R.color.system_neutral1_100),
@@ -52,12 +54,14 @@ object ExpressivePalette {
                         warningContainer = warningContainer,
                         warningAccent = warningAccent,
                         onWarningContainer = onWarningContainer,
-                        wallpaperScrim = scrim,
+                        wallpaperScrim = dynamicScrim,
                     )
                 } else {
+                    val dynamicBg = ContextCompat.getColor(context, android.R.color.system_neutral1_100)
                     val offBg = ContextCompat.getColor(context, android.R.color.system_neutral1_50)
+                    val dynamicScrim = Color.argb(136, Color.red(dynamicBg), Color.green(dynamicBg), Color.blue(dynamicBg))
                     ExpressiveColors(
-                        background = ContextCompat.getColor(context, android.R.color.system_neutral1_100),
+                        background = dynamicBg,
                         surfaceTileOff = offBg,
                         surfaceTileOffOverWallpaper = Color.argb(220, Color.red(offBg), Color.green(offBg), Color.blue(offBg)),
                         onSurface = ContextCompat.getColor(context, android.R.color.system_neutral1_900),
@@ -70,7 +74,7 @@ object ExpressivePalette {
                         warningContainer = warningContainer,
                         warningAccent = warningAccent,
                         onWarningContainer = onWarningContainer,
-                        wallpaperScrim = scrim,
+                        wallpaperScrim = dynamicScrim,
                     )
                 }
             } catch (_: Exception) {

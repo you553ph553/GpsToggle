@@ -101,7 +101,7 @@
     <string name="update_sheet_title">Mises à jour GitHub Releases</string>
     <string name="update_sheet_desc">Au démarrage, l\'application vérifie discrètement la dernière release publique sans afficher de fenêtre si vous êtes à jour. L\'installation reste effectuée via le navigateur pour rester conforme aux règles de sécurité Android.</string>
     <string name="update_repo_label">Dépôt GitHub (utilisateur/depot)</string>
-    <string name="update_repo_hint">ex. youssef/gps-toggle</string>
+    <string name="update_repo_hint">ex. you553ph553/GpsToggle</string>
     <string name="snackbar_repo_saved">Dépôt enregistré. Vérification lancée.</string>
     <string name="snackbar_repo_invalid">Format attendu : utilisateur/depot</string>
     <string name="snackbar_up_to_date">Vous utilisez déjà la dernière version (%1$s).</string>

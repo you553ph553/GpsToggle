@@ -17,6 +17,7 @@ sealed interface UpdateCheckResult {
 
 object UpdateChecker {
 
+    const val DEFAULT_GITHUB_REPO = "you553ph553/GpsToggle"
     private const val PREFS_NAME = "gps_toggle_prefs"
     private const val KEY_GITHUB_REPO = "github_repo"
     private const val CONNECT_TIMEOUT_MS = 5_000
@@ -27,12 +28,18 @@ object UpdateChecker {
 
     fun getSavedRepo(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_GITHUB_REPO, "").orEmpty()
+        val saved = prefs.getString(KEY_GITHUB_REPO, null)?.trim().orEmpty()
+        return if (isValidRepoSlug(saved)) saved else DEFAULT_GITHUB_REPO
     }
 
     fun saveRepo(context: Context, repo: String) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_GITHUB_REPO, repo.trim()).apply()
+        val trimmed = repo.trim()
+        if (trimmed.isEmpty()) {
+            prefs.edit().remove(KEY_GITHUB_REPO).apply()
+        } else {
+            prefs.edit().putString(KEY_GITHUB_REPO, trimmed).apply()
+        }
     }
 
     /**
