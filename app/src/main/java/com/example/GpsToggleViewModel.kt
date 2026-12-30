@@ -10,6 +10,7 @@ import android.location.LocationManager
 import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class GpsUiState(
     val mode: Int = LocationController.LOCATION_MODE_OFF,
@@ -25,6 +27,9 @@ data class GpsUiState(
     val packageName: String = "",
     val adbCommand: String = "",
     val showCommandWhenGranted: Boolean = false,
+    val appVersionName: String = BuildConfig.VERSION_NAME,
+    val githubRepo: String = "",
+    val updateState: UpdateCheckResult = UpdateCheckResult.Idle,
 )
 
 sealed interface GpsUiEvent {
@@ -36,7 +41,7 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
     private val appContext: Context = application.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private val _uiState = MutableStateFlow(readUiState())
+    private val _uiState = MutableStateFlow(readInitialUiState())
     val uiState: StateFlow<GpsUiState> = _uiState.asStateFlow()
 
     private val _events = MutableSharedFlow<GpsUiEvent>(extraBufferCapacity = 4)
@@ -58,6 +63,8 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         registerSystemObservers()
+        // Silent background check on startup (shows nothing if up to date, offline, or unconfigured).
+        checkForUpdates(silent = true)
     }
 
     fun refreshStatus(notifyPermissionCheck: Boolean = false) {
@@ -124,7 +131,63 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
         _events.tryEmit(GpsUiEvent.ShowMessage(textResId))
     }
 
-    private fun readUiState(): GpsUiState {
+    fun saveGithubRepoAndCheck(rawRepo: String): Boolean {
+        val trimmed = rawRepo.trim()
+        if (trimmed.isNotEmpty() && !UpdateChecker.isValidRepoSlug(trimmed)) {
+            _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_repo_invalid))
+            return false
+        }
+        UpdateChecker.saveRepo(appContext, trimmed)
+        _uiState.update {
+            it.copy(
+                githubRepo = trimmed,
+                updateState = if (trimmed.isEmpty()) UpdateCheckResult.Idle else it.updateState,
+            )
+        }
+        if (trimmed.isNotEmpty()) {
+            _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_repo_saved))
+            checkForUpdates(silent = false)
+        }
+        return true
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        val repo = _uiState.value.githubRepo
+        if (repo.isEmpty() || !UpdateChecker.isValidRepoSlug(repo)) {
+            if (!silent) {
+                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_repo_invalid))
+            }
+            return
+        }
+
+        _uiState.update { it.copy(updateState = UpdateCheckResult.Checking) }
+        viewModelScope.launch {
+            val result = UpdateChecker.checkLatestRelease(
+                repoSlug = repo,
+                currentVersionName = _uiState.value.appVersionName,
+            )
+            _uiState.update { it.copy(updateState = result) }
+
+            if (!silent) {
+                when (result) {
+                    is UpdateCheckResult.UpToDate -> {
+                        _events.tryEmit(
+                            GpsUiEvent.ShowMessage(
+                                R.string.snackbar_up_to_date,
+                                _uiState.value.appVersionName,
+                            )
+                        )
+                    }
+                    is UpdateCheckResult.Failed -> {
+                        _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_update_check_failed))
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun readInitialUiState(): GpsUiState {
         val status = LocationController.readStatus(appContext)
         return GpsUiState(
             mode = status.mode,
@@ -132,6 +195,8 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
             hasWriteSecureSettings = status.hasWriteSecureSettings,
             packageName = status.packageName,
             adbCommand = status.adbCommand,
+            appVersionName = BuildConfig.VERSION_NAME,
+            githubRepo = UpdateChecker.getSavedRepo(appContext),
         )
     }
 

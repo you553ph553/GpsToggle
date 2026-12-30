@@ -3,9 +3,9 @@ package com.example.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -16,10 +16,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -39,23 +37,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -69,12 +70,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -92,73 +92,55 @@ import androidx.compose.ui.unit.sp
 import com.example.GpsUiState
 import com.example.LocationController
 import com.example.R
-import com.example.ui.theme.LocalGpsColors
+import com.example.UpdateCheckResult
+import com.example.ui.theme.LocalPixelColors
 import com.example.ui.theme.MonoFontFamily
 
 @Composable
-fun GpsTopBar(
+fun PixelTopHeader(
     hasPermission: Boolean,
     onRefreshClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val gpsColors = LocalGpsColors.current
+    val pixelColors = LocalPixelColors.current
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(gpsColors.activeContainer)
-                    .border(
-                        width = 1.dp,
-                        color = gpsColors.activeAccent.copy(alpha = 0.35f),
-                        shape = RoundedCornerShape(12.dp),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.LocationOn,
-                    contentDescription = null,
-                    tint = gpsColors.activeAccent,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        )
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val badgeBg = if (hasPermission) gpsColors.activeContainer else gpsColors.warningContainer
-            val badgeFg = if (hasPermission) gpsColors.activeAccent else gpsColors.warningAccent
-            val badgeBorder = if (hasPermission) {
-                gpsColors.activeAccent.copy(alpha = 0.35f)
+            val badgeBg = if (hasPermission) {
+                MaterialTheme.colorScheme.primaryContainer
             } else {
-                gpsColors.warningBorder.copy(alpha = 0.55f)
+                pixelColors.warningContainer
+            }
+            val badgeFg = if (hasPermission) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                pixelColors.onWarningContainer
             }
             Surface(
                 shape = CircleShape,
                 color = badgeBg,
-                border = BorderStroke(1.dp, badgeBorder),
                 modifier = Modifier.testTag("permission_status_badge"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -180,15 +162,18 @@ fun GpsTopBar(
                 }
             }
 
-            IconButton(
+            FilledTonalIconButton(
                 onClick = onRefreshClick,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
                 modifier = Modifier.testTag("refresh_status_button"),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = stringResource(R.string.action_refresh_desc),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -196,13 +181,70 @@ fun GpsTopBar(
 }
 
 @Composable
-fun GpsHeroSection(
+fun DiscreetUpdateBanner(
+    updateAvailable: UpdateCheckResult.UpdateAvailable,
+    onOpenRelease: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("update_available_banner"),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.tertiary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.update_banner_title, updateAvailable.versionTag),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+                Text(
+                    text = stringResource(R.string.update_banner_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Button(
+                onClick = onOpenRelease,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("update_banner_open_button"),
+            ) {
+                Text(stringResource(R.string.action_download))
+            }
+        }
+    }
+}
+
+@Composable
+fun PixelHeroToggleCard(
     uiState: GpsUiState,
     buttonDiameter: Dp,
     onToggleClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val gpsColors = LocalGpsColors.current
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -210,57 +252,74 @@ fun GpsHeroSection(
     val isEnabled = uiState.isEnabled
     val hasPermission = uiState.hasWriteSecureSettings
 
+    val cardBg by animateColorAsState(
+        targetValue = if (isEnabled) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = tween(durationMillis = 300),
+        label = "pixel_hero_bg",
+    )
+
+    val cardFg by animateColorAsState(
+        targetValue = if (isEnabled) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = tween(durationMillis = 260),
+        label = "pixel_hero_fg",
+    )
+
+    val buttonBg by animateColorAsState(
+        targetValue = if (isEnabled) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        },
+        animationSpec = tween(durationMillis = 260),
+        label = "pixel_btn_bg",
+    )
+
+    val buttonFg by animateColorAsState(
+        targetValue = if (isEnabled) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = tween(durationMillis = 260),
+        label = "pixel_btn_fg",
+    )
+
+    // Material 3 Expressive morphing corner radius: soft circle when OFF, bold Pixel squircle when ON
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isEnabled) 52.dp else buttonDiameter / 2f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "pixel_btn_morph",
+    )
+
     val buttonScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
+        targetValue = if (isPressed) 0.93f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium,
         ),
-        label = "toggle_button_scale",
+        label = "pixel_btn_scale",
     )
 
-    val accentColor by animateColorAsState(
-        targetValue = if (isEnabled) gpsColors.activeAccent else gpsColors.inactiveIcon,
-        animationSpec = tween(durationMillis = 260),
-        label = "accent_color",
-    )
-
-    val buttonCenterTop by animateColorAsState(
-        targetValue = when {
-            isEnabled -> gpsColors.activeGlow
-            else -> gpsColors.inactiveButtonBg
-        },
-        animationSpec = tween(durationMillis = 280),
-        label = "button_top_color",
-    )
-
-    val buttonCenterBottom by animateColorAsState(
-        targetValue = when {
-            isEnabled -> gpsColors.activeAccent
-            else -> MaterialTheme.colorScheme.surface
-        },
-        animationSpec = tween(durationMillis = 280),
-        label = "button_bottom_color",
-    )
-
-    val infiniteTransition = rememberInfiniteTransition(label = "radar_pulse")
+    val infiniteTransition = rememberInfiniteTransition(label = "pixel_pulse")
     val pulseProgress by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "pulse_progress",
-    )
-    val sweepAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 7000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "radar_sweep",
+        label = "pixel_pulse_progress",
     )
 
     val modeHintRes = when (uiState.mode) {
@@ -278,255 +337,161 @@ fun GpsHeroSection(
         }
     )
 
-    val radarSize = buttonDiameter + 96.dp
+    val primaryColor = MaterialTheme.colorScheme.primary
 
-    Column(
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        shape = RoundedCornerShape(32.dp),
+        color = cardBg,
     ) {
-        // Status headline + mode badge
-        Text(
-            text = stringResource(
-                if (isEnabled) R.string.status_location_on else R.string.status_location_off
-            ),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.testTag("location_status_label"),
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = stringResource(
-                if (isEnabled) R.string.status_subtitle_on else R.string.status_subtitle_off
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Surface(
-            shape = CircleShape,
-            color = if (isEnabled) gpsColors.activeContainer else MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (isEnabled) gpsColors.activeAccent.copy(alpha = 0.4f) else gpsColors.cardBorder,
-            ),
-            modifier = Modifier.testTag("location_mode_chip"),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.status_mode_value, uiState.mode),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = accentColor,
-                )
-                Text(
-                    text = "•",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                )
-                Text(
-                    text = stringResource(modeHintRes),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        // Giant ON/OFF circular button with radar rings
-        Box(
+        Column(
             modifier = Modifier
-                .size(radarSize)
-                .padding(4.dp),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val ringBaseColor = if (isEnabled) gpsColors.activeAccent else gpsColors.inactiveRing
-            val subtleTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                alpha = if (isEnabled) 0.25f else 0.14f,
+            Text(
+                text = stringResource(
+                    if (isEnabled) R.string.status_location_on else R.string.status_location_off
+                ),
+                style = MaterialTheme.typography.headlineMedium,
+                color = cardFg,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("location_status_label"),
             )
 
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val maxRadius = size.minDimension / 2f
-                val innerRadius = maxRadius * 0.69f
-                val middleRadius = maxRadius * 0.84f
-                val outerRadius = maxRadius * 0.98f
+            Spacer(modifier = Modifier.height(6.dp))
 
-                // Static precision instrument rings
-                drawCircle(
-                    color = ringBaseColor.copy(alpha = if (isEnabled) 0.28f else 0.45f),
-                    radius = innerRadius,
-                    center = center,
-                    style = Stroke(width = 1.5.dp.toPx()),
-                )
-                drawCircle(
-                    color = subtleTickColor,
-                    radius = middleRadius,
-                    center = center,
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-                drawCircle(
-                    color = subtleTickColor.copy(alpha = subtleTickColor.alpha * 0.7f),
-                    radius = outerRadius,
-                    center = center,
-                    style = Stroke(width = 1.dp.toPx()),
-                )
+            Text(
+                text = stringResource(
+                    if (isEnabled) R.string.status_subtitle_on else R.string.status_subtitle_off
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cardFg.copy(alpha = 0.78f),
+                textAlign = TextAlign.Center,
+            )
 
-                // Cardinal compass ticks on outer ring
-                for (angleDeg in 0 until 360 step 45) {
-                    val rad = Math.toRadians(angleDeg.toDouble())
-                    val isCardinal = angleDeg % 90 == 0
-                    val tickStart = middleRadius + if (isCardinal) 4.dp.toPx() else 8.dp.toPx()
-                    val tickEnd = outerRadius
-                    drawLine(
-                        color = if (isCardinal && isEnabled) {
-                            ringBaseColor.copy(alpha = 0.55f)
-                        } else {
-                            subtleTickColor
-                        },
-                        start = Offset(
-                            center.x + (tickStart * kotlin.math.cos(rad)).toFloat(),
-                            center.y + (tickStart * kotlin.math.sin(rad)).toFloat(),
-                        ),
-                        end = Offset(
-                            center.x + (tickEnd * kotlin.math.cos(rad)).toFloat(),
-                            center.y + (tickEnd * kotlin.math.sin(rad)).toFloat(),
-                        ),
-                        strokeWidth = if (isCardinal) 2.dp.toPx() else 1.2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                }
+            Spacer(modifier = Modifier.height(14.dp))
 
-                // Active expanding radar wave & rotating arc
-                if (isEnabled) {
-                    val waveRadius = innerRadius + (outerRadius - innerRadius) * pulseProgress
-                    val waveAlpha = (1f - pulseProgress) * 0.45f
-                    drawCircle(
-                        color = ringBaseColor.copy(alpha = waveAlpha),
-                        radius = waveRadius,
-                        center = center,
-                        style = Stroke(width = 2.dp.toPx()),
-                    )
-
-                    drawArc(
-                        color = ringBaseColor.copy(alpha = 0.75f),
-                        startAngle = sweepAngle,
-                        sweepAngle = 52f,
-                        useCenter = false,
-                        topLeft = Offset(center.x - middleRadius, center.y - middleRadius),
-                        size = androidx.compose.ui.geometry.Size(middleRadius * 2f, middleRadius * 2f),
-                        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round),
-                    )
-                }
-            }
-
-            // Main tactile button
-            val shadowColor = if (isEnabled) {
-                gpsColors.activeAccent.copy(alpha = 0.42f)
-            } else {
-                Color.Black.copy(alpha = if (gpsColors.isDark) 0.45f else 0.12f)
-            }
-            val borderBrush = if (isEnabled) {
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.55f),
-                        gpsColors.activeAccent.copy(alpha = 0.25f),
-                    )
-                )
-            } else {
-                Brush.linearGradient(
-                    colors = listOf(
-                        gpsColors.inactiveRing,
-                        gpsColors.inactiveRing.copy(alpha = 0.5f),
-                    )
-                )
-            }
-            val foregroundTint = if (isEnabled) {
-                gpsColors.onActiveAccent
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            }
-
-            Box(
-                modifier = Modifier
-                    .scale(buttonScale)
-                    .size(buttonDiameter)
-                    .shadow(
-                        elevation = if (isEnabled) 22.dp else 10.dp,
-                        shape = CircleShape,
-                        ambientColor = shadowColor,
-                        spotColor = shadowColor,
-                    )
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(buttonCenterTop, buttonCenterBottom),
-                        )
-                    )
-                    .border(width = 2.5.dp, brush = borderBrush, shape = CircleShape)
-                    .semantics {
-                        role = Role.Switch
-                        contentDescription = toggleDescription
-                    }
-                    .testTag("gps_toggle_button")
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = ripple(bounded = true, color = foregroundTint),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onToggleClicked()
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
+            Surface(
+                shape = CircleShape,
+                color = if (isEnabled) {
+                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                modifier = Modifier.testTag("location_mode_chip"),
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        imageVector = if (isEnabled) Icons.Rounded.LocationOn else Icons.Rounded.LocationOff,
-                        contentDescription = null,
-                        tint = foregroundTint,
-                        modifier = Modifier.size(56.dp),
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = stringResource(if (isEnabled) R.string.toggle_on else R.string.toggle_off),
-                        style = MaterialTheme.typography.displayMedium.copy(
-                            letterSpacing = 2.sp,
-                        ),
-                        color = foregroundTint,
+                        text = stringResource(R.string.status_mode_value, uiState.mode),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = cardFg,
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = stringResource(
-                            when {
-                                !hasPermission -> R.string.toggle_action_needs_permission
-                                isEnabled -> R.string.toggle_action_turn_off
-                                else -> R.string.toggle_action_turn_on
-                            }
-                        ),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = MaterialTheme.typography.bodyMedium.fontFamily,
+                        text = "•",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cardFg.copy(alpha = 0.45f),
+                    )
+                    Text(
+                        text = stringResource(modeHintRes),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium,
                         ),
-                        color = foregroundTint.copy(alpha = if (isEnabled) 0.85f else 0.65f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        color = cardFg.copy(alpha = 0.85f),
                     )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Box(
+                modifier = Modifier.size(buttonDiameter + 56.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isEnabled) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val minR = size.minDimension * 0.36f
+                        val maxR = size.minDimension * 0.49f
+                        val currentR = minR + (maxR - minR) * pulseProgress
+                        val alpha = (1f - pulseProgress) * 0.32f
+                        drawCircle(
+                            color = primaryColor.copy(alpha = alpha),
+                            radius = currentR,
+                            center = center,
+                            style = Stroke(width = 3.dp.toPx()),
+                        )
+                    }
+                }
+
+                val morphShape = RoundedCornerShape(cornerRadius)
+                Box(
+                    modifier = Modifier
+                        .scale(buttonScale)
+                        .size(buttonDiameter)
+                        .clip(morphShape)
+                        .background(buttonBg)
+                        .semantics {
+                            role = Role.Switch
+                            contentDescription = toggleDescription
+                        }
+                        .testTag("gps_toggle_button")
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = ripple(bounded = true, color = buttonFg),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onToggleClicked()
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isEnabled) {
+                                Icons.Rounded.LocationOn
+                            } else {
+                                Icons.Rounded.LocationOff
+                            },
+                            contentDescription = null,
+                            tint = buttonFg,
+                            modifier = Modifier.size(52.dp),
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(if (isEnabled) R.string.toggle_on else R.string.toggle_off),
+                            style = MaterialTheme.typography.displayMedium.copy(letterSpacing = 2.sp),
+                            color = buttonFg,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(
+                                when {
+                                    !hasPermission -> R.string.toggle_action_needs_permission
+                                    isEnabled -> R.string.toggle_action_turn_off
+                                    else -> R.string.toggle_action_turn_on
+                                }
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = MaterialTheme.typography.bodyMedium.fontFamily,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = buttonFg.copy(alpha = if (isEnabled) 0.88f else 0.68f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -534,7 +499,7 @@ fun GpsHeroSection(
 }
 
 @Composable
-fun AdbPermissionCard(
+fun PixelAdbCard(
     hasPermission: Boolean,
     adbCommand: String,
     showCommandWhenGranted: Boolean,
@@ -543,38 +508,51 @@ fun AdbPermissionCard(
     onToggleCommandVisibility: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val gpsColors = LocalGpsColors.current
-    val containerColor = if (hasPermission) MaterialTheme.colorScheme.surface else gpsColors.warningContainer
-    val borderColor = if (hasPermission) gpsColors.cardBorder else gpsColors.warningBorder.copy(alpha = 0.7f)
-    val accentColor = if (hasPermission) gpsColors.activeAccent else gpsColors.warningAccent
-    val bodyColor = if (hasPermission) MaterialTheme.colorScheme.onSurfaceVariant else gpsColors.onWarningContainer
-    val titleColor = if (hasPermission) MaterialTheme.colorScheme.onSurface else gpsColors.onWarningContainer
+    val pixelColors = LocalPixelColors.current
+    val containerColor = if (hasPermission) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        pixelColors.warningContainer
+    }
+    val accentColor = if (hasPermission) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        pixelColors.warningAccent
+    }
+    val textColor = if (hasPermission) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        pixelColors.onWarningContainer
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("adb_permission_card"),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(28.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(42.dp)
+                        .clip(CircleShape)
                         .background(accentColor.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (hasPermission) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                        imageVector = if (hasPermission) {
+                            Icons.Rounded.CheckCircle
+                        } else {
+                            Icons.Rounded.WarningAmber
+                        },
                         contentDescription = null,
                         tint = accentColor,
                         modifier = Modifier.size(22.dp),
@@ -583,7 +561,7 @@ fun AdbPermissionCard(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
                         text = stringResource(
@@ -591,7 +569,7 @@ fun AdbPermissionCard(
                             else R.string.permission_card_title_missing
                         ),
                         style = MaterialTheme.typography.titleMedium,
-                        color = titleColor,
+                        color = textColor,
                     )
                     Text(
                         text = stringResource(
@@ -599,40 +577,32 @@ fun AdbPermissionCard(
                             else R.string.permission_card_desc_missing
                         ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = bodyColor.copy(alpha = 0.9f),
+                        color = textColor.copy(alpha = 0.8f),
                     )
                 }
-            }
 
-            if (hasPermission) {
-                TextButton(
-                    onClick = onToggleCommandVisibility,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                    modifier = Modifier.testTag("toggle_command_visibility_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Terminal,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(
-                            if (showCommandWhenGranted) R.string.permission_hide_command
-                            else R.string.permission_show_command
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Icon(
-                        imageVector = if (showCommandWhenGranted) {
-                            Icons.Rounded.ExpandLess
-                        } else {
-                            Icons.Rounded.ExpandMore
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
+                if (hasPermission) {
+                    TextButton(
+                        onClick = onToggleCommandVisibility,
+                        modifier = Modifier.testTag("toggle_command_visibility_button"),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (showCommandWhenGranted) R.string.permission_hide_command
+                                else R.string.permission_show_command
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Icon(
+                            imageVector = if (showCommandWhenGranted) {
+                                Icons.Rounded.ExpandLess
+                            } else {
+                                Icons.Rounded.ExpandMore
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
 
@@ -643,9 +613,8 @@ fun AdbPermissionCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = gpsColors.terminalBackground,
-                        border = BorderStroke(1.dp, gpsColors.terminalText.copy(alpha = 0.25f)),
+                        shape = RoundedCornerShape(18.dp),
+                        color = pixelColors.terminalBackground,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -659,13 +628,13 @@ fun AdbPermissionCard(
                                 Icon(
                                     imageVector = Icons.Rounded.Terminal,
                                     contentDescription = null,
-                                    tint = gpsColors.terminalText.copy(alpha = 0.8f),
+                                    tint = pixelColors.terminalText.copy(alpha = 0.85f),
                                     modifier = Modifier.size(15.dp),
                                 )
                                 Text(
                                     text = stringResource(R.string.adb_command_label),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.65f),
+                                    color = Color.White.copy(alpha = 0.7f),
                                 )
                             }
                             SelectionContainer {
@@ -676,7 +645,7 @@ fun AdbPermissionCard(
                                         fontSize = 12.5.sp,
                                         lineHeight = 19.sp,
                                     ),
-                                    color = gpsColors.terminalText,
+                                    color = pixelColors.terminalText,
                                     modifier = Modifier.testTag("adb_command_text"),
                                 )
                             }
@@ -693,15 +662,15 @@ fun AdbPermissionCard(
                                 containerColor = if (hasPermission) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
-                                    gpsColors.warningAccent
+                                    pixelColors.warningAccent
                                 },
                                 contentColor = if (hasPermission) {
                                     MaterialTheme.colorScheme.onPrimary
                                 } else {
-                                    Color.White
+                                    if (pixelColors.isDark) Color(0xFF2E1900) else Color.White
                                 },
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = CircleShape,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("copy_adb_button"),
@@ -722,11 +691,8 @@ fun AdbPermissionCard(
                         if (!hasPermission) {
                             OutlinedButton(
                                 onClick = onRecheckPermission,
-                                border = BorderStroke(1.dp, gpsColors.warningAccent.copy(alpha = 0.6f)),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = gpsColors.onWarningContainer,
-                                ),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = CircleShape,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = textColor),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("recheck_permission_button"),
@@ -752,97 +718,181 @@ fun AdbPermissionCard(
 }
 
 @Composable
-fun QuickSettingsTileCard(
+fun PixelSettingsMenuGroup(
     canRequestAddTile: Boolean,
+    appVersionName: String,
+    updateState: UpdateCheckResult,
     onAddTileClick: () -> Unit,
-    onOpenSettingsClick: () -> Unit,
+    onAndroidAutoClick: () -> Unit,
+    onOpenLocationSettingsClick: () -> Unit,
+    onUpdatesClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val gpsColors = LocalGpsColors.current
-    Surface(
+    val updateSubtitle = when (updateState) {
+        is UpdateCheckResult.Checking -> stringResource(R.string.menu_update_subtitle_checking)
+        is UpdateCheckResult.UpToDate -> stringResource(R.string.menu_update_subtitle_uptodate, appVersionName)
+        is UpdateCheckResult.UpdateAvailable -> stringResource(R.string.menu_update_subtitle_available, updateState.versionTag)
+        else -> stringResource(R.string.menu_update_subtitle_default, appVersionName)
+    }
+
+    Column(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, gpsColors.cardBorder),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Text(
+            text = stringResource(R.string.section_shortcuts),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 12.dp, bottom = 2.dp),
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            PixelGroupedRow(
+                icon = Icons.Rounded.Tune,
+                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                title = stringResource(R.string.menu_tile_title),
+                subtitle = stringResource(
+                    if (canRequestAddTile) R.string.menu_tile_desc_modern
+                    else R.string.menu_tile_desc_legacy
+                ),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                onClick = if (canRequestAddTile) onAddTileClick else null,
+                trailing = if (canRequestAddTile) {
+                    {
+                        FilledTonalButton(
+                            onClick = onAddTileClick,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("add_tile_button"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_add_tile),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+
+            PixelGroupedRow(
+                icon = Icons.Rounded.DirectionsCar,
+                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                title = stringResource(R.string.menu_auto_title),
+                subtitle = stringResource(R.string.menu_auto_desc),
+                shape = RoundedCornerShape(6.dp),
+                onClick = onAndroidAutoClick,
+                modifier = Modifier.testTag("android_auto_menu_row"),
+            )
+
+            PixelGroupedRow(
+                icon = Icons.Rounded.Settings,
+                iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                title = stringResource(R.string.menu_settings_title),
+                subtitle = stringResource(R.string.menu_settings_desc),
+                shape = RoundedCornerShape(6.dp),
+                onClick = onOpenLocationSettingsClick,
+                modifier = Modifier.testTag("open_settings_button"),
+            )
+
+            PixelGroupedRow(
+                icon = Icons.Rounded.SystemUpdate,
+                iconContainerColor = if (updateState is UpdateCheckResult.UpdateAvailable) {
+                    MaterialTheme.colorScheme.tertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                iconTint = if (updateState is UpdateCheckResult.UpdateAvailable) {
+                    MaterialTheme.colorScheme.onTertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                title = stringResource(R.string.menu_update_title),
+                subtitle = updateSubtitle,
+                shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
+                onClick = onUpdatesClick,
+                modifier = Modifier.testTag("updates_menu_row"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PixelGroupedRow(
+    icon: ImageVector,
+    iconContainerColor: Color,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    shape: Shape,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .then(
+                if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+            ),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.tile_card_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(
-                            if (canRequestAddTile) R.string.tile_card_desc_modern
-                            else R.string.tile_card_desc_legacy
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (canRequestAddTile) {
-                FilledTonalButton(
-                    onClick = onAddTileClick,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("add_tile_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = stringResource(R.string.action_add_tile))
-                }
-            }
-
-            HorizontalDivider(color = gpsColors.cardBorder.copy(alpha = 0.7f))
-
-            OutlinedButton(
-                onClick = onOpenSettingsClick,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, gpsColors.cardBorder),
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("open_settings_button"),
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(iconContainerColor),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Settings,
+                    imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = stringResource(R.string.action_open_location_settings))
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            when {
+                trailing != null -> trailing()
+                onClick != null -> Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
     }

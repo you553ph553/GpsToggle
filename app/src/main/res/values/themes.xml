@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.GpsToggle" parent="android:Theme.DeviceDefault.NoActionBar" />
+
+    <style name="CarAppTheme">
+        <item name="carColorPrimary">@color/car_primary_light</item>
+        <item name="carColorPrimaryDark">@color/car_primary_dark</item>
+        <item name="carColorSecondary">@color/car_secondary_light</item>
+        <item name="carColorSecondaryDark">@color/car_secondary_dark</item>
+    </style>
 </resources>

@@ -2,10 +2,13 @@ package com.example
 
 import android.Manifest
 import android.app.Application
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,5 +67,32 @@ class GpsToggleRobolectricTest {
         assertEquals(0, (disableResult as ToggleResult.Success).newMode)
         assertFalse(disableResult.isEnabled)
         assertEquals(0, LocationController.readLocationMode(app))
+    }
+
+    @Test
+    fun `android auto car app service and metadata are registered`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val pm = app.packageManager
+        val appInfo = pm.getApplicationInfo(app.packageName, PackageManager.GET_META_DATA)
+        assertNotNull(appInfo.metaData?.get("com.google.android.gms.car.application"))
+        assertEquals(1, appInfo.metaData?.getInt("androidx.car.app.minCarApiLevel"))
+
+        val carIntent = Intent("androidx.car.app.CarAppService")
+            .setPackage(app.packageName)
+            .addCategory("androidx.car.app.category.IOT")
+        val services = pm.queryIntentServices(carIntent, 0)
+        assertTrue("Expected GpsCarAppService to resolve for Android Auto", services.isNotEmpty())
+    }
+
+    @Test
+    fun `update checker validates repo slugs and compares versions`() {
+        assertTrue(UpdateChecker.isValidRepoSlug("youssef/gps-toggle"))
+        assertFalse(UpdateChecker.isValidRepoSlug("invalid repo/with space"))
+        assertFalse(UpdateChecker.isValidRepoSlug("only-owner"))
+
+        assertTrue(UpdateChecker.isNewerVersion("v1.1", "1.0"))
+        assertTrue(UpdateChecker.isNewerVersion("v2.0.0-debug", "1.9.9"))
+        assertFalse(UpdateChecker.isNewerVersion("v1.0-debug", "1.0"))
+        assertFalse(UpdateChecker.isNewerVersion("v0.9", "1.0"))
     }
 }

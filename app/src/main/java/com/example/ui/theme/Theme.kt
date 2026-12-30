@@ -1,131 +1,128 @@
 package com.example.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 @Immutable
-data class GpsExtendedColors(
-    val activeAccent: Color,
-    val activeContainer: Color,
-    val activeGlow: Color,
-    val onActiveAccent: Color,
-    val inactiveRing: Color,
-    val inactiveButtonBg: Color,
-    val inactiveIcon: Color,
+data class PixelSemanticColors(
     val warningAccent: Color,
     val warningContainer: Color,
-    val warningBorder: Color,
     val onWarningContainer: Color,
     val terminalBackground: Color,
     val terminalText: Color,
-    val cardBorder: Color,
     val isDark: Boolean,
 )
 
-private val DarkExtendedColors = GpsExtendedColors(
-    activeAccent = SignalEmerald,
-    activeContainer = SignalEmeraldContainerDark,
-    activeGlow = SignalEmeraldGlowDark,
-    onActiveAccent = Color(0xFF042117),
-    inactiveRing = InactiveRingDark,
-    inactiveButtonBg = InactiveButtonDark,
-    inactiveIcon = InactiveIconDark,
-    warningAccent = AmberWarningDark,
-    warningContainer = AmberContainerDark,
-    warningBorder = AmberOutlineDark,
-    onWarningContainer = OnAmberDark,
-    terminalBackground = TerminalBgDark,
-    terminalText = TerminalTextDark,
-    cardBorder = ObsidianOutline,
+private val DarkSemanticColors = PixelSemanticColors(
+    warningAccent = PixelWarningDark,
+    warningContainer = PixelWarningContainerDark,
+    onWarningContainer = PixelOnWarningContainerDark,
+    terminalBackground = PixelTerminalBgDark,
+    terminalText = PixelTerminalTextDark,
     isDark = true,
 )
 
-private val LightExtendedColors = GpsExtendedColors(
-    activeAccent = SignalEmeraldLight,
-    activeContainer = SignalEmeraldContainerLight,
-    activeGlow = SignalEmeraldBrightLight,
-    onActiveAccent = Color.White,
-    inactiveRing = InactiveRingLight,
-    inactiveButtonBg = InactiveButtonLight,
-    inactiveIcon = InactiveIconLight,
-    warningAccent = AmberWarningLight,
-    warningContainer = AmberContainerLight,
-    warningBorder = AmberOutlineLight,
-    onWarningContainer = OnAmberLight,
-    terminalBackground = TerminalBgLight,
-    terminalText = TerminalTextLight,
-    cardBorder = AlabasterOutline,
+private val LightSemanticColors = PixelSemanticColors(
+    warningAccent = PixelWarningLight,
+    warningContainer = PixelWarningContainerLight,
+    onWarningContainer = PixelOnWarningContainerLight,
+    terminalBackground = PixelTerminalBgLight,
+    terminalText = PixelTerminalTextLight,
     isDark = false,
 )
 
-val LocalGpsColors = staticCompositionLocalOf { DarkExtendedColors }
+val LocalPixelColors = staticCompositionLocalOf { LightSemanticColors }
 
-private val DarkColorScheme = darkColorScheme(
-    primary = SignalEmerald,
-    onPrimary = Color(0xFF042117),
-    primaryContainer = SignalEmeraldContainerDark,
-    onPrimaryContainer = SignalEmerald,
-    secondary = ObsidianTextSecondary,
-    onSecondary = ObsidianCanvas,
-    tertiary = AmberWarningDark,
-    background = ObsidianCanvas,
-    onBackground = ObsidianTextPrimary,
-    surface = ObsidianSurface,
-    onSurface = ObsidianTextPrimary,
-    surfaceVariant = ObsidianSurfaceHigh,
-    onSurfaceVariant = ObsidianTextSecondary,
-    outline = ObsidianOutline,
-    outlineVariant = ObsidianOutline,
+private val PixelDarkColorScheme = darkColorScheme(
+    primary = PixelPrimaryDark,
+    onPrimary = PixelOnPrimaryDark,
+    primaryContainer = PixelPrimaryContainerDark,
+    onPrimaryContainer = PixelOnPrimaryContainerDark,
+    secondary = PixelSecondaryDark,
+    onSecondary = PixelOnSecondaryDark,
+    secondaryContainer = PixelSecondaryContainerDark,
+    onSecondaryContainer = PixelOnSecondaryContainerDark,
+    tertiary = PixelTertiaryDark,
+    background = PixelBackgroundDark,
+    onBackground = PixelOnSurfaceDark,
+    surface = PixelSurfaceDark,
+    onSurface = PixelOnSurfaceDark,
+    surfaceContainerLow = PixelSurfaceContainerLowDark,
+    surfaceContainer = PixelSurfaceContainerDark,
+    surfaceContainerHigh = PixelSurfaceContainerHighDark,
+    surfaceContainerHighest = PixelSurfaceContainerHighestDark,
+    surfaceVariant = PixelSurfaceContainerHighDark,
+    onSurfaceVariant = PixelOnSurfaceVariantDark,
+    outline = PixelOutlineDark,
+    outlineVariant = PixelOutlineVariantDark,
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = SignalEmeraldLight,
-    onPrimary = Color.White,
-    primaryContainer = SignalEmeraldContainerLight,
-    onPrimaryContainer = OnEmeraldContainerLight,
-    secondary = AlabasterTextSecondary,
-    onSecondary = Color.White,
-    tertiary = AmberWarningLight,
-    background = AlabasterCanvas,
-    onBackground = AlabasterTextPrimary,
-    surface = AlabasterSurface,
-    onSurface = AlabasterTextPrimary,
-    surfaceVariant = AlabasterSurfaceHigh,
-    onSurfaceVariant = AlabasterTextSecondary,
-    outline = AlabasterOutline,
-    outlineVariant = AlabasterOutline,
+private val PixelLightColorScheme = lightColorScheme(
+    primary = PixelPrimaryLight,
+    onPrimary = PixelOnPrimaryLight,
+    primaryContainer = PixelPrimaryContainerLight,
+    onPrimaryContainer = PixelOnPrimaryContainerLight,
+    secondary = PixelSecondaryLight,
+    onSecondary = PixelOnSecondaryLight,
+    secondaryContainer = PixelSecondaryContainerLight,
+    onSecondaryContainer = PixelOnSecondaryContainerLight,
+    tertiary = PixelTertiaryLight,
+    background = PixelBackgroundLight,
+    onBackground = PixelOnSurfaceLight,
+    surface = PixelSurfaceLight,
+    onSurface = PixelOnSurfaceLight,
+    surfaceContainerLow = PixelSurfaceContainerLowLight,
+    surfaceContainer = PixelSurfaceContainerLight,
+    surfaceContainerHigh = PixelSurfaceContainerHighLight,
+    surfaceContainerHighest = PixelSurfaceContainerHighestLight,
+    surfaceVariant = PixelSurfaceContainerHighLight,
+    onSurfaceVariant = PixelOnSurfaceVariantLight,
+    outline = PixelOutlineLight,
+    outlineVariant = PixelOutlineVariantLight,
 )
 
-private val GpsShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+private val PixelShapes = Shapes(
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp),
 )
 
 @Composable
 fun GpsToggleTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
+    val context = LocalContext.current
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> PixelDarkColorScheme
+        else -> PixelLightColorScheme
+    }
+    val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
 
-    CompositionLocalProvider(LocalGpsColors provides extendedColors) {
+    CompositionLocalProvider(LocalPixelColors provides semanticColors) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = GpsTypography,
-            shapes = GpsShapes,
+            shapes = PixelShapes,
             content = content,
         )
     }
