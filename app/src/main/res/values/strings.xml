@@ -58,39 +58,12 @@
 
     <string name="section_connectivity">Connectivité</string>
     <string name="section_appearance">Apparence et affichage</string>
-    <string name="appearance_wallpaper_title">Image de fond</string>
-    <string name="appearance_wallpaper_desc_set">Image enregistrée dans l\'app avec voile de lisibilité</string>
-    <string name="appearance_wallpaper_desc_empty">Appliquée en direct sur le téléphone et Android Auto</string>
-    <string name="action_choose_wallpaper">Choisir une image</string>
-    <string name="action_remove_wallpaper">Supprimer</string>
     <string name="appearance_zoom_title">Taille des tuiles</string>
     <string name="appearance_zoom_value">%1$d %%</string>
     <string name="appearance_zoom_hint" formatted="false">Synchronisé en direct avec Android Auto (80 % à 150 %)</string>
-    <string name="snackbar_wallpaper_saved">Image de fond appliquée sur le téléphone et Android Auto.</string>
-    <string name="snackbar_wallpaper_failed">Impossible de charger cette image.</string>
-    <string name="snackbar_wallpaper_removed">Image de fond supprimée.</string>
-    <string name="section_shortcuts">Raccourcis et système</string>
-    <string name="menu_tile_title">Tuile de réglages rapides</string>
-    <string name="menu_tile_desc_modern">Ajouter au panneau des réglages rapides Pixel</string>
-    <string name="menu_tile_desc_legacy">Modifiez les réglages rapides pour ajouter GPS Toggle</string>
-    <string name="action_add_tile">Ajouter</string>
-
-    <string name="menu_auto_title">Android Auto</string>
-    <string name="menu_auto_desc">Surface Navigation · 3 grandes tuiles Expressive</string>
-    <string name="auto_sheet_title">Afficher dans Android Auto</string>
-    <string name="auto_sheet_status">Surface Material 3 Expressive prête</string>
-    <string name="auto_sheet_step_1">1. Ouvrez l\'application Android Auto dans les paramètres de votre téléphone.</string>
-    <string name="auto_sheet_step_2">2. Appuyez plusieurs fois sur « Version » pour activer les paramètres développeur.</string>
-    <string name="auto_sheet_step_3">3. Dans le menu ⋮ → Paramètres développeur, cochez « Sources inconnues » (nécessaire pour un APK installé hors Play Store).</string>
-    <string name="auto_sheet_step_4">4. Redémarrez Android Auto : « GPS Toggle » affichera vos tuiles GPS, Bluetooth et Wi-Fi.</string>
-    <string name="action_open_auto_settings">Ouvrir Android Auto</string>
-    <string name="snackbar_auto_settings_unavailable">Impossible d\'ouvrir les paramètres Android Auto.</string>
-
-    <string name="menu_settings_title">Localisation système</string>
-    <string name="menu_settings_desc">Ouvrir les paramètres Android</string>
 
     <string name="menu_update_title">Mises à jour</string>
-    <string name="menu_update_subtitle_default">Version %1$s · Vérification silencieuse</string>
+    <string name="menu_update_subtitle_default">Version %1$s · GitHub Releases</string>
     <string name="menu_update_subtitle_uptodate">Version %1$s · À jour</string>
     <string name="menu_update_subtitle_available">Nouvelle version %1$s disponible</string>
     <string name="menu_update_subtitle_checking">Vérification en cours…</string>
@@ -98,12 +71,6 @@
     <string name="update_banner_desc">Une nouvelle version est prête sur GitHub Releases.</string>
     <string name="action_download">Ouvrir</string>
     <string name="action_check_now">Vérifier maintenant</string>
-    <string name="update_sheet_title">Mises à jour GitHub Releases</string>
-    <string name="update_sheet_desc">Au démarrage, l\'application vérifie discrètement la dernière release publique sans afficher de fenêtre si vous êtes à jour. L\'installation reste effectuée via le navigateur pour rester conforme aux règles de sécurité Android.</string>
-    <string name="update_repo_label">Dépôt GitHub (utilisateur/depot)</string>
-    <string name="update_repo_hint">ex. you553ph553/GpsToggle</string>
-    <string name="snackbar_repo_saved">Dépôt enregistré. Vérification lancée.</string>
-    <string name="snackbar_repo_invalid">Format attendu : utilisateur/depot</string>
     <string name="snackbar_up_to_date">Vous utilisez déjà la dernière version (%1$s).</string>
     <string name="snackbar_update_check_failed">Vérification impossible pour le moment.</string>
     <string name="snackbar_update_link_unavailable">Impossible d\'ouvrir la page de mise à jour.</string>

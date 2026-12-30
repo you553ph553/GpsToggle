@@ -9,7 +9,6 @@ import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,19 +92,8 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
-    fun `update checker defaults to you553ph553 GpsToggle and validates repo slugs`() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        assertEquals("you553ph553/GpsToggle", UpdateChecker.DEFAULT_GITHUB_REPO)
-        assertEquals("you553ph553/GpsToggle", UpdateChecker.getSavedRepo(app))
-
-        UpdateChecker.saveRepo(app, "other/repo")
-        assertEquals("other/repo", UpdateChecker.getSavedRepo(app))
-        UpdateChecker.saveRepo(app, "")
-        assertEquals("you553ph553/GpsToggle", UpdateChecker.getSavedRepo(app))
-
-        assertTrue(UpdateChecker.isValidRepoSlug("you553ph553/GpsToggle"))
-        assertFalse(UpdateChecker.isValidRepoSlug("invalid repo/with space"))
-        assertFalse(UpdateChecker.isValidRepoSlug("only-owner"))
+    fun `update checker uses fixed repo you553ph553 GpsToggle and compares versions`() {
+        assertEquals("you553ph553/GpsToggle", UpdateChecker.GITHUB_REPO)
 
         assertTrue(UpdateChecker.isNewerVersion("v1.1", "1.0"))
         assertTrue(UpdateChecker.isNewerVersion("v2.0.0-debug", "1.9.9"))
@@ -132,7 +120,7 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
-    fun `appearance preferences clamp zoom between 80 and 150 percent and clear wallpaper`() {
+    fun `appearance preferences clamp zoom between 80 and 150 percent`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         AppearancePreferences.setTileZoom(app, 0.5f)
         assertEquals(0.8f, AppearancePreferences.getCurrentSettings(app).tileZoom, 0.001f)
@@ -145,22 +133,17 @@ class GpsToggleRobolectricTest {
 
         AppearancePreferences.setTileZoom(app, AppearancePreferences.DEFAULT_ZOOM)
         assertEquals(1.0f, AppearancePreferences.getCurrentSettings(app).tileZoom, 0.001f)
-
-        val wallpaperFile = AppearancePreferences.wallpaperFile(app)
-        wallpaperFile.writeBytes(byteArrayOf(1, 2, 3))
-        AppearancePreferences.clearWallpaper(app)
-        assertFalse(wallpaperFile.exists())
-        assertNull(AppearancePreferences.getCurrentSettings(app).wallpaperPath)
     }
 
     @Test
-    fun `expressive palette resolves distinct light and dark colors`() {
+    fun `expressive palette resolves distinct light and dark Material You colors`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val dark = ExpressivePalette.resolve(app, isDarkMode = true)
         val light = ExpressivePalette.resolve(app, isDarkMode = false)
 
         assertTrue(dark.background != light.background)
         assertTrue(dark.surfaceTileOff != light.surfaceTileOff)
-        assertTrue(dark.wallpaperScrim != light.wallpaperScrim)
+        assertTrue(dark.backgroundAura != light.backgroundAura)
+        assertTrue(dark.secondaryContainer != light.secondaryContainer)
     }
 }

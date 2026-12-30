@@ -64,14 +64,13 @@ import com.example.TogglePhase
 import com.example.ui.theme.LocalPixelColors
 
 /**
- * Phone-side Material 3 Expressive tiles matching the Android Auto Surface renderer:
- * 3 bold rounded tiles (GPS, Wi-Fi, Bluetooth) with dynamic colors, high-contrast ON/OFF badges,
- * wallpaper translucency support, and live zoom scaling (80% - 150%).
+ * Phone-side Material 3 Expressive tiles harmonized with the Android Auto circular toggles:
+ * 3 bold rounded tiles (GPS, Wi-Fi, Bluetooth) using pure Pixel Material You dynamic colors,
+ * high-contrast ON/OFF badges, and live zoom scaling (80% - 150%).
  */
 @Composable
 fun ExpressiveTogglesGrid(
     uiState: GpsUiState,
-    hasWallpaper: Boolean,
     zoom: Float,
     onGpsClick: () -> Unit,
     onWifiClick: () -> Unit,
@@ -144,7 +143,6 @@ fun ExpressiveTogglesGrid(
             icon = if (uiState.isEnabled) Icons.Rounded.LocationOn else Icons.Rounded.LocationOff,
             isActive = uiState.isEnabled,
             isWarning = !uiState.hasWriteSecureSettings,
-            hasWallpaper = hasWallpaper,
             tileHeight = heroHeight,
             zoom = clampedZoom,
             contentDesc = stringResource(
@@ -171,7 +169,6 @@ fun ExpressiveTogglesGrid(
                 icon = if (wifiActive) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
                 isActive = wifiActive,
                 isWarning = false,
-                hasWallpaper = hasWallpaper,
                 tileHeight = subTileHeight,
                 zoom = clampedZoom,
                 contentDesc = stringResource(R.string.toggle_wifi_content_desc),
@@ -187,7 +184,6 @@ fun ExpressiveTogglesGrid(
                 icon = if (btActive) Icons.Rounded.Bluetooth else Icons.Rounded.BluetoothDisabled,
                 isActive = btActive,
                 isWarning = false,
-                hasWallpaper = hasWallpaper,
                 tileHeight = subTileHeight,
                 zoom = clampedZoom,
                 contentDesc = stringResource(R.string.toggle_bt_content_desc),
@@ -207,7 +203,6 @@ private fun ExpressiveTileCard(
     icon: ImageVector,
     isActive: Boolean,
     isWarning: Boolean,
-    hasWallpaper: Boolean,
     tileHeight: Dp,
     zoom: Float,
     contentDesc: String,
@@ -229,12 +224,12 @@ private fun ExpressiveTileCard(
         label = "expressive_tile_scale",
     )
 
-    // Material 3 Expressive morphing corners: bold squircle when ON, softer pill-round when OFF.
+    // Material 3 Expressive morphing corners: bold squircle when ON, ultra-round pill when OFF.
     val cornerRadius by animateDpAsState(
         targetValue = when {
-            isActive -> (34f * zoom).coerceIn(28f, 44f).dp
-            isWarning -> (36f * zoom).coerceIn(30f, 44f).dp
-            else -> (48f * zoom).coerceIn(38f, 62f).dp
+            isActive -> (36f * zoom).coerceIn(30f, 46f).dp
+            isWarning -> (36f * zoom).coerceIn(30f, 46f).dp
+            else -> (56f * zoom).coerceIn(44f, 72f).dp
         },
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -245,9 +240,8 @@ private fun ExpressiveTileCard(
 
     val containerColor by animateColorAsState(
         targetValue = when {
-            isWarning -> pixelColors.warningContainer.copy(alpha = if (hasWallpaper) 0.92f else 1f)
+            isWarning -> pixelColors.warningContainer
             isActive -> MaterialTheme.colorScheme.primary
-            hasWallpaper -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f)
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = tween(240),
@@ -267,13 +261,19 @@ private fun ExpressiveTileCard(
     val iconBg = when {
         isWarning -> pixelColors.warningAccent.copy(alpha = 0.22f)
         isActive -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.20f)
-        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+
+    val iconTint = when {
+        isWarning -> pixelColors.warningAccent
+        isActive -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
     }
 
     val badgeBg = when {
         isWarning -> pixelColors.warningAccent
         isActive -> MaterialTheme.colorScheme.onPrimary
-        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
     }
 
     val badgeFg = when {
@@ -289,7 +289,7 @@ private fun ExpressiveTileCard(
             color = if (isWarning) {
                 pixelColors.warningAccent.copy(alpha = 0.65f)
             } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hasWallpaper) 0.65f else 0.45f)
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
             },
         )
     } else {
@@ -297,6 +297,7 @@ private fun ExpressiveTileCard(
     }
 
     val iconBoxSize = (54f * zoom).coerceIn(44f, 66f).dp
+    val shadowElevation = if (isActive) 4.dp else 0.dp
     val iconCorner by animateDpAsState(
         targetValue = if (isActive) iconBoxSize * 0.34f else iconBoxSize / 2f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
@@ -324,7 +325,7 @@ private fun ExpressiveTileCard(
         shape = shape,
         color = containerColor,
         border = borderStroke,
-        shadowElevation = if (hasWallpaper || isActive) 4.dp else 0.dp,
+        shadowElevation = shadowElevation,
     ) {
         Column(
             modifier = Modifier
@@ -343,7 +344,7 @@ private fun ExpressiveTileCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isWarning) pixelColors.warningAccent else fgColor,
+                    tint = iconTint,
                     modifier = Modifier.size(iconBoxSize * 0.54f),
                 )
             }

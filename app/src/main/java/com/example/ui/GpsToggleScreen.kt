@@ -1,25 +1,18 @@
 package com.example.ui
 
-import android.app.StatusBarManager
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -64,8 +57,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -75,7 +68,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.GpsTileService
 import com.example.GpsToggleViewModel
 import com.example.GpsUiEvent
 import com.example.GpsUiState
@@ -96,23 +88,11 @@ fun GpsToggleScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val wallpaperBitmap = rememberWallpaperBitmap(uiState.appearance)
 
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.TOGGLES) }
-    var showAutoSheet by remember { mutableStateOf(false) }
-    var showUpdatesSheet by remember { mutableStateOf(false) }
 
     BackHandler(enabled = selectedTab != HomeTab.TOGGLES) {
         selectedTab = HomeTab.TOGGLES
-    }
-
-    // Zero-permission Android Photo Picker (Play policy compliant).
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri != null) {
-            viewModel.onWallpaperPicked(uri)
-        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -155,34 +135,6 @@ fun GpsToggleScreen(
         viewModel.onCommandCopied()
     }
 
-    val openLocationSettings: () -> Unit = {
-        try {
-            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-        } catch (_: Exception) {
-            viewModel.emitMessage(R.string.snackbar_settings_unavailable)
-        }
-    }
-
-    val openAndroidAutoSettings: () -> Unit = {
-        try {
-            val intent = Intent("com.google.android.gms.car.settings")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-        } catch (_: Exception) {
-            try {
-                val fallback = context.packageManager
-                    .getLaunchIntentForPackage("com.google.android.projection.gearhead")
-                if (fallback != null) {
-                    context.startActivity(fallback)
-                } else {
-                    context.startActivity(Intent(Settings.ACTION_SETTINGS))
-                }
-            } catch (_: Exception) {
-                viewModel.emitMessage(R.string.snackbar_auto_settings_unavailable)
-            }
-        }
-    }
-
     val openReleaseUrl: (String) -> Unit = { url ->
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
@@ -193,26 +145,21 @@ fun GpsToggleScreen(
         }
     }
 
-    val requestAddTile: () -> Unit = {
-        requestAddQuickSettingsTile(context) { messageResId ->
-            viewModel.emitMessage(messageResId)
-        }
-    }
-
-    val launchPhotoPicker: () -> Unit = {
-        photoPickerLauncher.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+    // Material You inspired soft tonal backdrop derived directly from the phone's theme.
+    val backdropBrush = Brush.verticalGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
+            MaterialTheme.colorScheme.background,
+            MaterialTheme.colorScheme.background,
         )
-    }
+    )
 
-    val canRequestAddTile = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-
-    Box(modifier = modifier.fillMaxSize()) {
-        // Shared custom wallpaper + readability veil behind the whole app when on Toggles tab.
-        WallpaperBackdrop(
-            wallpaperBitmap = if (selectedTab == HomeTab.TOGGLES) wallpaperBitmap else null,
-        )
-
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .background(backdropBrush),
+    ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useNavigationRail = maxWidth >= 680.dp
 
@@ -233,9 +180,7 @@ fun GpsToggleScreen(
                 bottomBar = {
                     if (!useNavigationRail) {
                         NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(
-                                alpha = if (selectedTab == HomeTab.TOGGLES && wallpaperBitmap != null) 0.92f else 1f
-                            ),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
                             windowInsets = WindowInsets.navigationBars,
                         ) {
                             NavigationBarItem(
@@ -281,9 +226,7 @@ fun GpsToggleScreen(
                 ) {
                     if (useNavigationRail) {
                         NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(
-                                alpha = if (selectedTab == HomeTab.TOGGLES && wallpaperBitmap != null) 0.92f else 1f
-                            ),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxHeight(),
                         ) {
                             Spacer(modifier = Modifier.height(16.dp))
@@ -334,7 +277,6 @@ fun GpsToggleScreen(
                             when (tab) {
                                 HomeTab.TOGGLES -> TogglesTabContent(
                                     uiState = uiState,
-                                    hasWallpaper = wallpaperBitmap != null,
                                     onRefreshClick = { viewModel.refreshStatus(notifyPermissionCheck = true) },
                                     onGpsClick = viewModel::onToggleClicked,
                                     onWifiClick = viewModel::onWifiClicked,
@@ -344,19 +286,12 @@ fun GpsToggleScreen(
 
                                 HomeTab.SETTINGS -> SettingsTabContent(
                                     uiState = uiState,
-                                    wallpaperBitmap = wallpaperBitmap,
-                                    canRequestAddTile = canRequestAddTile,
                                     onRefreshClick = { viewModel.refreshStatus(notifyPermissionCheck = true) },
-                                    onChooseWallpaper = launchPhotoPicker,
-                                    onRemoveWallpaper = viewModel::onRemoveWallpaper,
                                     onZoomChange = viewModel::onTileZoomChanged,
                                     onCopyCommand = copyCommand,
                                     onRecheckPermission = { viewModel.refreshStatus(notifyPermissionCheck = true) },
                                     onToggleCommandVisibility = viewModel::toggleCommandVisibilityWhenGranted,
-                                    onAddTileClick = requestAddTile,
-                                    onAndroidAutoClick = { showAutoSheet = true },
-                                    onOpenLocationSettingsClick = openLocationSettings,
-                                    onUpdatesClick = { showUpdatesSheet = true },
+                                    onCheckUpdatesClick = { viewModel.checkForUpdates(silent = false) },
                                     onOpenRelease = openReleaseUrl,
                                 )
                             }
@@ -366,37 +301,11 @@ fun GpsToggleScreen(
             }
         }
     }
-
-    if (showAutoSheet) {
-        AndroidAutoSheet(
-            onDismiss = { showAutoSheet = false },
-            onOpenAndroidAutoSettings = {
-                showAutoSheet = false
-                openAndroidAutoSettings()
-            },
-        )
-    }
-
-    if (showUpdatesSheet) {
-        UpdatesSheet(
-            currentVersion = uiState.appVersionName,
-            savedRepo = uiState.githubRepo,
-            updateState = uiState.updateState,
-            onDismiss = { showUpdatesSheet = false },
-            onSaveRepo = viewModel::saveGithubRepoAndCheck,
-            onCheckNow = { viewModel.checkForUpdates(silent = false) },
-            onOpenRelease = { url ->
-                showUpdatesSheet = false
-                openReleaseUrl(url)
-            },
-        )
-    }
 }
 
 @Composable
 private fun TogglesTabContent(
     uiState: GpsUiState,
-    hasWallpaper: Boolean,
     onRefreshClick: () -> Unit,
     onGpsClick: () -> Unit,
     onWifiClick: () -> Unit,
@@ -432,7 +341,6 @@ private fun TogglesTabContent(
 
         ExpressiveTogglesGrid(
             uiState = uiState,
-            hasWallpaper = hasWallpaper,
             zoom = uiState.appearance.tileZoom,
             onGpsClick = onGpsClick,
             onWifiClick = onWifiClick,
@@ -446,19 +354,12 @@ private fun TogglesTabContent(
 @Composable
 private fun SettingsTabContent(
     uiState: GpsUiState,
-    wallpaperBitmap: ImageBitmap?,
-    canRequestAddTile: Boolean,
     onRefreshClick: () -> Unit,
-    onChooseWallpaper: () -> Unit,
-    onRemoveWallpaper: () -> Unit,
     onZoomChange: (Float) -> Unit,
     onCopyCommand: () -> Unit,
     onRecheckPermission: () -> Unit,
     onToggleCommandVisibility: () -> Unit,
-    onAddTileClick: () -> Unit,
-    onAndroidAutoClick: () -> Unit,
-    onOpenLocationSettingsClick: () -> Unit,
-    onUpdatesClick: () -> Unit,
+    onCheckUpdatesClick: () -> Unit,
     onOpenRelease: (String) -> Unit,
 ) {
     Column(
@@ -488,11 +389,8 @@ private fun SettingsTabContent(
             }
         }
 
-        AppearanceSettingsCard(
+        TileZoomCard(
             appearance = uiState.appearance,
-            wallpaperBitmap = wallpaperBitmap,
-            onChooseWallpaper = onChooseWallpaper,
-            onRemoveWallpaper = onRemoveWallpaper,
             onZoomChange = onZoomChange,
         )
 
@@ -505,14 +403,10 @@ private fun SettingsTabContent(
             onToggleCommandVisibility = onToggleCommandVisibility,
         )
 
-        PixelSettingsMenuGroup(
-            canRequestAddTile = canRequestAddTile,
+        PixelUpdatesCard(
             appVersionName = uiState.appVersionName,
             updateState = uiState.updateState,
-            onAddTileClick = onAddTileClick,
-            onAndroidAutoClick = onAndroidAutoClick,
-            onOpenLocationSettingsClick = onOpenLocationSettingsClick,
-            onUpdatesClick = onUpdatesClick,
+            onCheckNowClick = onCheckUpdatesClick,
         )
 
         PixelFooter(
@@ -546,37 +440,5 @@ private fun PixelFooter(
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.56f),
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-private fun requestAddQuickSettingsTile(
-    context: Context,
-    onResult: (Int) -> Unit,
-) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        onResult(R.string.snackbar_tile_not_added)
-        return
-    }
-    try {
-        val statusBarManager = context.getSystemService(StatusBarManager::class.java)
-        if (statusBarManager == null) {
-            onResult(R.string.snackbar_tile_not_added)
-            return
-        }
-        statusBarManager.requestAddTileService(
-            ComponentName(context, GpsTileService::class.java),
-            context.getString(R.string.tile_label),
-            Icon.createWithResource(context, R.drawable.ic_gps_tile_on),
-            context.mainExecutor,
-        ) { resultCode ->
-            val msgRes = when (resultCode) {
-                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> R.string.snackbar_tile_added
-                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> R.string.snackbar_tile_already_added
-                else -> R.string.snackbar_tile_not_added
-            }
-            onResult(msgRes)
-        }
-    } catch (_: Exception) {
-        onResult(R.string.snackbar_tile_not_added)
     }
 }

@@ -6,15 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.location.LocationManager
 import android.net.wifi.WifiManager
@@ -46,20 +46,25 @@ enum class CarTileId {
     BLUETOOTH,
 }
 
+private data class CircleHitTarget(
+    val cx: Float,
+    val cy: Float,
+    val radius: Float,
+)
+
 private data class CarTileSpec(
     val id: CarTileId,
     val label: String,
     val stateBadge: String,
-    val subtitle: String,
     @DrawableRes val iconRes: Int,
     val isActive: Boolean,
     val isWarning: Boolean,
 )
 
 /**
- * Renders the full Material 3 Expressive Android Auto interface directly on the host Surface
+ * Renders 3 circular Material You toggles (GPS, Wi-Fi, Bluetooth) directly on the host Surface
  * inside NavigationTemplate, centered within onVisibleAreaChanged and updated live when
- * wallpaper, zoom, theme, or toggle states change.
+ * theme, zoom, or toggle states change.
  */
 class CarSurfaceRenderer(
     private val carContext: CarContext,
@@ -71,11 +76,9 @@ class CarSurfaceRenderer(
     private var surfaceContainer: SurfaceContainer? = null
     private var visibleArea: Rect = Rect()
     private var stableArea: Rect = Rect()
-    private var hitBoxes: Map<CarTileId, RectF> = emptyMap()
+    private var hitTargets: Map<CarTileId, CircleHitTarget> = emptyMap()
 
     private var currentAppearance: AppearanceSettings = AppearancePreferences.getCurrentSettings(carContext)
-    private var loadedWallpaperVersion: Long = -1L
-    private var wallpaperBitmap: Bitmap? = null
     private var pressedTileId: CarTileId? = null
 
     private var observerJob: Job? = null
@@ -111,7 +114,6 @@ class CarSurfaceRenderer(
 
     override fun onStart(owner: LifecycleOwner) {
         registerSystemObservers()
-        refreshWallpaperIfNeeded()
         drawSurface()
     }
 
@@ -123,9 +125,8 @@ class CarSurfaceRenderer(
     override fun onDestroy(owner: LifecycleOwner) {
         observerJob?.cancel()
         scope.cancel()
-        recycleWallpaper()
         surfaceContainer = null
-        hitBoxes = emptyMap()
+        hitTargets = emptyMap()
     }
 
     fun onConfigurationUpdated() {
@@ -133,19 +134,17 @@ class CarSurfaceRenderer(
     }
 
     fun forceRedraw() {
-        refreshWallpaperIfNeeded()
         drawSurface()
     }
 
     override fun onSurfaceAvailable(surfaceContainer: SurfaceContainer) {
         this.surfaceContainer = surfaceContainer
-        refreshWallpaperIfNeeded()
         drawSurface()
     }
 
     override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) {
         this.surfaceContainer = null
-        hitBoxes = emptyMap()
+        hitTargets = emptyMap()
     }
 
     override fun onVisibleAreaChanged(visibleArea: Rect) {
@@ -159,12 +158,12 @@ class CarSurfaceRenderer(
     }
 
     override fun onClick(x: Float, y: Float) {
-        val hitPadding = 12f
-        val hitEntry = hitBoxes.entries.firstOrNull { (_, rect) ->
-            x >= rect.left - hitPadding &&
-                x <= rect.right + hitPadding &&
-                y >= rect.top - hitPadding &&
-                y <= rect.bottom + hitPadding
+        val hitPadding = 14f
+        val hitEntry = hitTargets.entries.firstOrNull { (_, target) ->
+            val dx = x - target.cx
+            val dy = y - target.cy
+            val r = target.radius + hitPadding
+            dx * dx + dy * dy <= r * r
         } ?: return
 
         pressedTileId = hitEntry.key
@@ -231,36 +230,10 @@ class CarSurfaceRenderer(
         observerJob?.cancel()
         observerJob = scope.launch {
             AppearancePreferences.settingsFlow(carContext).collectLatest { updated ->
-                val wallpaperChanged = updated.wallpaperVersion != currentAppearance.wallpaperVersion
                 currentAppearance = updated
-                if (wallpaperChanged) {
-                    refreshWallpaperIfNeeded()
-                }
                 drawSurface()
             }
         }
-    }
-
-    private fun refreshWallpaperIfNeeded() {
-        val targetVersion = currentAppearance.wallpaperVersion
-        if (targetVersion == loadedWallpaperVersion) return
-
-        recycleWallpaper()
-        wallpaperBitmap = if (targetVersion > 0L) {
-            AppearancePreferences.loadWallpaperBitmap(carContext)
-        } else {
-            null
-        }
-        loadedWallpaperVersion = targetVersion
-    }
-
-    private fun recycleWallpaper() {
-        wallpaperBitmap?.let {
-            if (!it.isRecycled) {
-                it.recycle()
-            }
-        }
-        wallpaperBitmap = null
     }
 
     private fun drawSurface() {
@@ -286,21 +259,8 @@ class CarSurfaceRenderer(
 
     private fun renderScene(canvas: Canvas, width: Int, height: Int) {
         val palette = ExpressivePalette.resolve(carContext, carContext.isDarkMode)
-        val hasWallpaper = wallpaperBitmap != null && wallpaperBitmap?.isRecycled == false
 
-        // 1. Background fill or custom wallpaper with readability veil.
-        canvas.drawColor(palette.background)
-        val bmp = wallpaperBitmap
-        if (bmp != null && !bmp.isRecycled) {
-            drawCenterCropBitmap(canvas, bmp, width, height)
-            val scrimPaint = Paint().apply {
-                color = palette.wallpaperScrim
-                style = Paint.Style.FILL
-            }
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
-        }
-
-        // 2. Determine centered safe rectangle from onVisibleAreaChanged.
+        // 1. Determine centered safe rectangle from onVisibleAreaChanged.
         val safeRect = if (!visibleArea.isEmpty) {
             RectF(
                 visibleArea.left.coerceAtLeast(0).toFloat(),
@@ -311,57 +271,62 @@ class CarSurfaceRenderer(
         } else {
             RectF(0f, 0f, width.toFloat(), height.toFloat())
         }
-
         if (safeRect.width() <= 0f || safeRect.height() <= 0f) {
             safeRect.set(0f, 0f, width.toFloat(), height.toFloat())
         }
 
+        // 2. Material You dynamic tonal background + soft radial aura centered on visibleArea.
+        canvas.drawColor(palette.background)
+        val auraRadius = (maxOf(safeRect.width(), safeRect.height()) * 0.68f).coerceAtLeast(120f)
+        val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                safeRect.centerX(),
+                safeRect.centerY(),
+                auraRadius,
+                palette.backgroundAura,
+                Color.TRANSPARENT,
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), auraPaint)
+
         // 3. Build live tile models (GPS, Wi-Fi, Bluetooth).
         val tiles = buildTileSpecs()
 
-        // 4. Compute responsive geometry scaled by user zoom (80% - 150%), clamped cleanly inside visibleArea.
+        // 4. Compute circular geometry scaled by user zoom (80% - 150%), clamped inside visibleArea.
         val zoom = currentAppearance.tileZoom.coerceIn(
             AppearancePreferences.MIN_ZOOM,
             AppearancePreferences.MAX_ZOOM,
         )
-        val baseUnit = min(safeRect.width() / 3.55f, safeRect.height() * 0.62f).coerceAtLeast(100f)
-        var tileW = baseUnit * 0.94f * zoom
-        var tileH = baseUnit * 1.02f * zoom
-        var gap = (baseUnit * 0.14f * zoom).coerceAtLeast(14f)
+        val baseDiameter = min(safeRect.width() / 3.55f, safeRect.height() * 0.62f).coerceAtLeast(96f)
+        var diameter = baseDiameter * zoom
+        var gap = (baseDiameter * 0.16f * zoom).coerceAtLeast(16f)
 
         val maxClusterW = safeRect.width() * 0.92f
         val maxClusterH = safeRect.height() * 0.84f
-        val rawClusterW = tileW * 3f + gap * 2f
+        val rawClusterW = diameter * 3f + gap * 2f
 
         val fitScale = min(
             if (rawClusterW > maxClusterW) maxClusterW / rawClusterW else 1f,
-            if (tileH > maxClusterH) maxClusterH / tileH else 1f,
+            if (diameter > maxClusterH) maxClusterH / diameter else 1f,
         )
-        tileW *= fitScale
-        tileH *= fitScale
+        diameter *= fitScale
         gap *= fitScale
+        val radius = diameter / 2f
 
-        val totalW = tileW * 3f + gap * 2f
+        val totalW = diameter * 3f + gap * 2f
         val startX = safeRect.centerX() - totalW / 2f
-        val topY = safeRect.centerY() - tileH / 2f
+        val centerY = safeRect.centerY()
 
-        val newHitBoxes = mutableMapOf<CarTileId, RectF>()
+        val newTargets = mutableMapOf<CarTileId, CircleHitTarget>()
         tiles.forEachIndexed { index, spec ->
-            val left = startX + index * (tileW + gap)
-            val rect = RectF(left, topY, left + tileW, topY + tileH)
-            newHitBoxes[spec.id] = rect
+            val cx = startX + radius + index * (diameter + gap)
+            newTargets[spec.id] = CircleHitTarget(cx = cx, cy = centerY, radius = radius)
 
-            val drawRect = if (pressedTileId == spec.id) {
-                val insetX = tileW * 0.03f
-                val insetY = tileH * 0.03f
-                RectF(rect.left + insetX, rect.top + insetY, rect.right - insetX, rect.bottom - insetY)
-            } else {
-                rect
-            }
-
-            drawExpressiveTile(canvas, drawRect, spec, palette, hasWallpaper)
+            val drawRadius = if (pressedTileId == spec.id) radius * 0.93f else radius
+            drawCircularToggle(canvas, cx, centerY, drawRadius, spec, palette)
         }
-        hitBoxes = newHitBoxes
+        hitTargets = newTargets
     }
 
     private fun buildTileSpecs(): List<CarTileSpec> {
@@ -376,11 +341,6 @@ class CarSurfaceRenderer(
                 loc.isEnabled -> carContext.getString(R.string.badge_on)
                 else -> carContext.getString(R.string.badge_off)
             },
-            subtitle = when {
-                !loc.hasWriteSecureSettings -> carContext.getString(R.string.car_status_adb_required)
-                loc.isEnabled -> carContext.getString(R.string.car_status_on)
-                else -> carContext.getString(R.string.car_status_off)
-            },
             iconRes = if (loc.isEnabled) R.drawable.ic_gps_tile_on else R.drawable.ic_gps_tile_off,
             isActive = loc.isEnabled,
             isWarning = !loc.hasWriteSecureSettings,
@@ -394,13 +354,6 @@ class CarSurfaceRenderer(
                 TogglePhase.ON -> carContext.getString(R.string.badge_on)
                 TogglePhase.OFF -> carContext.getString(R.string.badge_off)
                 TogglePhase.TURNING_ON, TogglePhase.TURNING_OFF -> carContext.getString(R.string.badge_turning)
-                TogglePhase.UNAVAILABLE -> carContext.getString(R.string.car_status_unavailable)
-            },
-            subtitle = when (conn.wifiPhase) {
-                TogglePhase.ON -> carContext.getString(R.string.car_status_on)
-                TogglePhase.OFF -> carContext.getString(R.string.car_status_off)
-                TogglePhase.TURNING_ON -> carContext.getString(R.string.toggle_state_turning_on)
-                TogglePhase.TURNING_OFF -> carContext.getString(R.string.toggle_state_turning_off)
                 TogglePhase.UNAVAILABLE -> carContext.getString(R.string.car_status_unavailable)
             },
             iconRes = if (wifiActive) R.drawable.ic_wifi_on else R.drawable.ic_wifi_off,
@@ -418,13 +371,6 @@ class CarSurfaceRenderer(
                 TogglePhase.TURNING_ON, TogglePhase.TURNING_OFF -> carContext.getString(R.string.badge_turning)
                 TogglePhase.UNAVAILABLE -> carContext.getString(R.string.car_status_unavailable)
             },
-            subtitle = when (conn.bluetoothPhase) {
-                TogglePhase.ON -> carContext.getString(R.string.car_status_on)
-                TogglePhase.OFF -> carContext.getString(R.string.car_status_off)
-                TogglePhase.TURNING_ON -> carContext.getString(R.string.toggle_state_turning_on)
-                TogglePhase.TURNING_OFF -> carContext.getString(R.string.toggle_state_turning_off)
-                TogglePhase.UNAVAILABLE -> carContext.getString(R.string.car_status_unavailable)
-            },
             iconRes = if (btActive) R.drawable.ic_bt_on else R.drawable.ic_bt_off,
             isActive = btActive,
             isWarning = false,
@@ -433,25 +379,19 @@ class CarSurfaceRenderer(
         return listOf(gpsTile, wifiTile, btTile)
     }
 
-    private fun drawExpressiveTile(
+    private fun drawCircularToggle(
         canvas: Canvas,
-        rect: RectF,
+        cx: Float,
+        cy: Float,
+        radius: Float,
         spec: CarTileSpec,
         palette: ExpressiveColors,
-        hasWallpaper: Boolean,
     ) {
-        val minDim = min(rect.width(), rect.height())
-        // Expressive morph: bold rounded squircle when ON, even softer capsule/round when OFF.
-        val cornerRadius = when {
-            spec.isActive -> minDim * 0.26f
-            spec.isWarning -> minDim * 0.28f
-            else -> minDim * 0.36f
-        }
+        val diameter = radius * 2f
 
         val bgColor = when {
             spec.isWarning -> palette.warningContainer
             spec.isActive -> palette.primary
-            hasWallpaper -> palette.surfaceTileOffOverWallpaper
             else -> palette.surfaceTileOff
         }
         val fgColor = when {
@@ -461,13 +401,18 @@ class CarSurfaceRenderer(
         }
         val iconCircleBg = when {
             spec.isWarning -> Color.argb(46, Color.red(palette.warningAccent), Color.green(palette.warningAccent), Color.blue(palette.warningAccent))
-            spec.isActive -> Color.argb(48, Color.red(fgColor), Color.green(fgColor), Color.blue(fgColor))
-            else -> Color.argb(26, Color.red(fgColor), Color.green(fgColor), Color.blue(fgColor))
+            spec.isActive -> Color.argb(46, Color.red(fgColor), Color.green(fgColor), Color.blue(fgColor))
+            else -> palette.secondaryContainer
+        }
+        val iconTint = when {
+            spec.isWarning -> palette.warningAccent
+            spec.isActive -> fgColor
+            else -> palette.onPrimaryContainer
         }
         val badgeBg = when {
             spec.isWarning -> palette.warningAccent
             spec.isActive -> palette.onPrimary
-            else -> Color.argb(38, Color.red(palette.onSurface), Color.green(palette.onSurface), Color.blue(palette.onSurface))
+            else -> Color.argb(30, Color.red(palette.onSurface), Color.green(palette.onSurface), Color.blue(palette.onSurface))
         }
         val badgeFg = when {
             spec.isWarning -> if (carContext.isDarkMode) 0xFF2B1800.toInt() else Color.WHITE
@@ -475,89 +420,92 @@ class CarSurfaceRenderer(
             else -> palette.onSurface
         }
 
-        // Soft elevation shadow over wallpaper.
-        if (hasWallpaper || spec.isActive) {
-            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(if (carContext.isDarkMode) 75 else 38, 0, 0, 0)
-                style = Paint.Style.FILL
+        // Soft outer halo ring for active circles (Material You emphasis).
+        if (spec.isActive) {
+            val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(
+                    if (carContext.isDarkMode) 70 else 95,
+                    Color.red(palette.primaryContainer),
+                    Color.green(palette.primaryContainer),
+                    Color.blue(palette.primaryContainer),
+                )
+                style = Paint.Style.STROKE
+                strokeWidth = (radius * 0.11f).coerceAtLeast(6f)
             }
-            val shadowRect = RectF(rect.left, rect.top + minDim * 0.03f, rect.right, rect.bottom + minDim * 0.035f)
-            canvas.drawRoundRect(shadowRect, cornerRadius, cornerRadius, shadowPaint)
+            canvas.drawCircle(cx, cy, radius * 1.045f, haloPaint)
         }
 
+        // Soft elevation shadow.
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(if (carContext.isDarkMode) 65 else 28, 0, 0, 0)
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx, cy + diameter * 0.025f, radius, shadowPaint)
+
+        // Main circular fill.
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = bgColor
             style = Paint.Style.FILL
         }
-        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, fillPaint)
+        canvas.drawCircle(cx, cy, radius, fillPaint)
 
-        // Subtle crisp outline for OFF tiles or high-contrast readability over wallpaper.
+        // Subtle crisp outline on OFF / warning circles.
         if (!spec.isActive) {
             val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = if (spec.isWarning) palette.warningAccent else palette.outlineVariant
                 style = Paint.Style.STROKE
-                strokeWidth = (minDim * 0.012f).coerceAtLeast(2f)
+                strokeWidth = (diameter * 0.015f).coerceAtLeast(2f)
             }
-            canvas.drawRoundRect(rect, cornerRadius, cornerRadius, strokePaint)
+            canvas.drawCircle(cx, cy, radius - strokePaint.strokeWidth / 2f, strokePaint)
         }
 
-        val centerX = rect.centerX()
-
-        // Icon badge at upper center.
-        val iconContainerR = minDim * 0.19f
-        val iconCenterY = rect.top + rect.height() * 0.30f
+        // Circular icon container at upper center.
+        val iconContainerR = radius * 0.34f
+        val iconCenterY = cy - radius * 0.30f
         val iconCirclePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = iconCircleBg
             style = Paint.Style.FILL
         }
-        val iconShapeRadius = if (spec.isActive) iconContainerR * 0.64f else iconContainerR
-        val iconRect = RectF(
-            centerX - iconContainerR,
-            iconCenterY - iconContainerR,
-            centerX + iconContainerR,
-            iconCenterY + iconContainerR,
-        )
-        canvas.drawRoundRect(iconRect, iconShapeRadius, iconShapeRadius, iconCirclePaint)
+        canvas.drawCircle(cx, iconCenterY, iconContainerR, iconCirclePaint)
 
-        val iconSize = (iconContainerR * 1.12f).toInt()
+        val iconSize = (iconContainerR * 1.15f).toInt()
         val drawable = ContextCompat.getDrawable(carContext, spec.iconRes)?.mutate()
         if (drawable != null) {
-            val iconTint = if (spec.isWarning) palette.warningAccent else fgColor
             drawable.colorFilter = PorterDuffColorFilter(iconTint, PorterDuff.Mode.SRC_IN)
             drawable.setBounds(
-                (centerX - iconSize / 2f).toInt(),
+                (cx - iconSize / 2f).toInt(),
                 (iconCenterY - iconSize / 2f).toInt(),
-                (centerX + iconSize / 2f).toInt(),
+                (cx + iconSize / 2f).toInt(),
                 (iconCenterY + iconSize / 2f).toInt(),
             )
             drawable.draw(canvas)
         }
 
-        // Bold title text.
+        // Bold title label centered inside circle.
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = fgColor
-            textSize = minDim * 0.135f
+            textSize = radius * 0.25f
             typeface = displayTypeface
             textAlign = Paint.Align.CENTER
         }
-        val titleY = rect.top + rect.height() * 0.63f - (titlePaint.descent() + titlePaint.ascent()) / 2f
-        canvas.drawText(spec.label, centerX, titleY, titlePaint)
+        val titleY = cy + radius * 0.24f - (titlePaint.descent() + titlePaint.ascent()) / 2f
+        canvas.drawText(spec.label, cx, titleY, titlePaint)
 
-        // High-contrast ON / OFF / ADB pill badge.
+        // Compact high-contrast ON / OFF / ADB pill badge.
         val badgeTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = badgeFg
-            textSize = minDim * 0.088f
+            textSize = radius * 0.165f
             typeface = Typeface.create(bodyTypeface, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
         val badgeTextW = badgeTextPaint.measureText(spec.stateBadge)
-        val badgeH = minDim * 0.165f
-        val badgeW = (badgeTextW + minDim * 0.16f).coerceAtLeast(minDim * 0.34f)
-        val badgeCenterY = rect.top + rect.height() * 0.83f
+        val badgeH = radius * 0.29f
+        val badgeW = (badgeTextW + radius * 0.28f).coerceAtLeast(radius * 0.62f)
+        val badgeCenterY = cy + radius * 0.59f
         val badgeRect = RectF(
-            centerX - badgeW / 2f,
+            cx - badgeW / 2f,
             badgeCenterY - badgeH / 2f,
-            centerX + badgeW / 2f,
+            cx + badgeW / 2f,
             badgeCenterY + badgeH / 2f,
         )
         val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -566,24 +514,7 @@ class CarSurfaceRenderer(
         }
         canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, badgePaint)
         val badgeTextY = badgeCenterY - (badgeTextPaint.descent() + badgeTextPaint.ascent()) / 2f
-        canvas.drawText(spec.stateBadge, centerX, badgeTextY, badgeTextPaint)
-    }
-
-    private fun drawCenterCropBitmap(canvas: Canvas, bitmap: Bitmap, targetW: Int, targetH: Int) {
-        val bw = bitmap.width.toFloat()
-        val bh = bitmap.height.toFloat()
-        if (bw <= 0f || bh <= 0f) return
-
-        val scale = maxOf(targetW / bw, targetH / bh)
-        val dx = (targetW - bw * scale) / 2f
-        val dy = (targetH - bh * scale) / 2f
-
-        val matrix = Matrix().apply {
-            postScale(scale, scale)
-            postTranslate(dx, dy)
-        }
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        canvas.drawBitmap(bitmap, matrix, paint)
+        canvas.drawText(spec.stateBadge, cx, badgeTextY, badgeTextPaint)
     }
 
     private fun registerSystemObservers() {

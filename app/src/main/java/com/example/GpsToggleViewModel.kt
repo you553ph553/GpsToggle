@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
 import android.location.LocationManager
-import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
@@ -35,7 +34,6 @@ data class GpsUiState(
     val connectivity: ConnectivityStatus = ConnectivityStatus(),
     val appearance: AppearanceSettings = AppearanceSettings(),
     val appVersionName: String = BuildConfig.VERSION_NAME,
-    val githubRepo: String = "",
     val updateState: UpdateCheckResult = UpdateCheckResult.Idle,
 )
 
@@ -81,19 +79,6 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update { it.copy(appearance = settings) }
             }
         }
-    }
-
-    fun onWallpaperPicked(uri: Uri) {
-        viewModelScope.launch {
-            val saved = AppearancePreferences.saveWallpaperFromUri(appContext, uri)
-            val msgRes = if (saved) R.string.snackbar_wallpaper_saved else R.string.snackbar_wallpaper_failed
-            _events.tryEmit(GpsUiEvent.ShowMessage(msgRes))
-        }
-    }
-
-    fun onRemoveWallpaper() {
-        AppearancePreferences.clearWallpaper(appContext)
-        _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_wallpaper_removed))
     }
 
     fun onTileZoomChanged(zoom: Float) {
@@ -225,33 +210,10 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
         _events.tryEmit(GpsUiEvent.ShowMessage(textResId))
     }
 
-    fun saveGithubRepoAndCheck(rawRepo: String): Boolean {
-        val trimmed = rawRepo.trim()
-        if (trimmed.isNotEmpty() && !UpdateChecker.isValidRepoSlug(trimmed)) {
-            _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_repo_invalid))
-            return false
-        }
-        val effectiveRepo = trimmed.ifEmpty { UpdateChecker.DEFAULT_GITHUB_REPO }
-        UpdateChecker.saveRepo(appContext, trimmed)
-        _uiState.update { it.copy(githubRepo = effectiveRepo) }
-        _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_repo_saved))
-        checkForUpdates(silent = false)
-        return true
-    }
-
     fun checkForUpdates(silent: Boolean = false) {
-        val repo = _uiState.value.githubRepo
-        if (repo.isEmpty() || !UpdateChecker.isValidRepoSlug(repo)) {
-            if (!silent) {
-                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_repo_invalid))
-            }
-            return
-        }
-
         _uiState.update { it.copy(updateState = UpdateCheckResult.Checking) }
         viewModelScope.launch {
             val result = UpdateChecker.checkLatestRelease(
-                repoSlug = repo,
                 currentVersionName = _uiState.value.appVersionName,
             )
             _uiState.update { it.copy(updateState = result) }
@@ -286,7 +248,6 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
             connectivity = ConnectivityController.readStatus(appContext),
             appearance = AppearancePreferences.getCurrentSettings(appContext),
             appVersionName = BuildConfig.VERSION_NAME,
-            githubRepo = UpdateChecker.getSavedRepo(appContext),
         )
     }
 

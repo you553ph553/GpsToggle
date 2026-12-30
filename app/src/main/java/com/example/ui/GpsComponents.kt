@@ -718,21 +718,19 @@ fun PixelAdbCard(
 }
 
 @Composable
-fun PixelSettingsMenuGroup(
-    canRequestAddTile: Boolean,
+fun PixelUpdatesCard(
     appVersionName: String,
     updateState: UpdateCheckResult,
-    onAddTileClick: () -> Unit,
-    onAndroidAutoClick: () -> Unit,
-    onOpenLocationSettingsClick: () -> Unit,
-    onUpdatesClick: () -> Unit,
+    onCheckNowClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isChecking = updateState is UpdateCheckResult.Checking
     val updateSubtitle = when (updateState) {
         is UpdateCheckResult.Checking -> stringResource(R.string.menu_update_subtitle_checking)
         is UpdateCheckResult.UpToDate -> stringResource(R.string.menu_update_subtitle_uptodate, appVersionName)
         is UpdateCheckResult.UpdateAvailable -> stringResource(R.string.menu_update_subtitle_available, updateState.versionTag)
-        else -> stringResource(R.string.menu_update_subtitle_default, appVersionName)
+        is UpdateCheckResult.Failed -> stringResource(R.string.snackbar_update_check_failed)
+        UpdateCheckResult.Idle -> stringResource(R.string.menu_update_subtitle_default, appVersionName)
     }
 
     Column(
@@ -740,159 +738,96 @@ fun PixelSettingsMenuGroup(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = stringResource(R.string.section_shortcuts),
+            text = stringResource(R.string.menu_update_title),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 12.dp, bottom = 2.dp),
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            PixelGroupedRow(
-                icon = Icons.Rounded.Tune,
-                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                title = stringResource(R.string.menu_tile_title),
-                subtitle = stringResource(
-                    if (canRequestAddTile) R.string.menu_tile_desc_modern
-                    else R.string.menu_tile_desc_legacy
-                ),
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
-                onClick = if (canRequestAddTile) onAddTileClick else null,
-                trailing = if (canRequestAddTile) {
-                    {
-                        FilledTonalButton(
-                            onClick = onAddTileClick,
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("add_tile_button"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_add_tile),
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-            )
-
-            PixelGroupedRow(
-                icon = Icons.Rounded.DirectionsCar,
-                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                title = stringResource(R.string.menu_auto_title),
-                subtitle = stringResource(R.string.menu_auto_desc),
-                shape = RoundedCornerShape(6.dp),
-                onClick = onAndroidAutoClick,
-                modifier = Modifier.testTag("android_auto_menu_row"),
-            )
-
-            PixelGroupedRow(
-                icon = Icons.Rounded.Settings,
-                iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                title = stringResource(R.string.menu_settings_title),
-                subtitle = stringResource(R.string.menu_settings_desc),
-                shape = RoundedCornerShape(6.dp),
-                onClick = onOpenLocationSettingsClick,
-                modifier = Modifier.testTag("open_settings_button"),
-            )
-
-            PixelGroupedRow(
-                icon = Icons.Rounded.SystemUpdate,
-                iconContainerColor = if (updateState is UpdateCheckResult.UpdateAvailable) {
-                    MaterialTheme.colorScheme.tertiaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
-                },
-                iconTint = if (updateState is UpdateCheckResult.UpdateAvailable) {
-                    MaterialTheme.colorScheme.onTertiaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                title = stringResource(R.string.menu_update_title),
-                subtitle = updateSubtitle,
-                shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
-                onClick = onUpdatesClick,
-                modifier = Modifier.testTag("updates_menu_row"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun PixelGroupedRow(
-    icon: ImageVector,
-    iconContainerColor: Color,
-    iconTint: Color,
-    title: String,
-    subtitle: String,
-    shape: Shape,
-    onClick: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .then(
-                if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-            ),
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                .testTag("updates_card"),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(iconContainerColor),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (updateState is UpdateCheckResult.UpdateAvailable) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                }
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = if (updateState is UpdateCheckResult.UpdateAvailable) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            },
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
 
-            when {
-                trailing != null -> trailing()
-                onClick != null -> Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.menu_update_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = updateSubtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = onCheckNowClick,
+                    enabled = !isChecking,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("check_update_now_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(
+                            if (isChecking) R.string.menu_update_subtitle_checking
+                            else R.string.action_check_now
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
