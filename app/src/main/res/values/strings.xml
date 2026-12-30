@@ -8,6 +8,21 @@
     <string name="tile_state_description_off">Localisation désactivée</string>
     <string name="tile_state_description_missing">Permission WRITE_SECURE_SETTINGS requise</string>
 
+    <string name="tab_toggles">Toggles</string>
+    <string name="tab_settings">Réglages</string>
+
+    <string name="toggle_gps_short">GPS</string>
+    <string name="toggle_bluetooth_title">Bluetooth</string>
+    <string name="toggle_wifi_title">Wi-Fi</string>
+    <string name="toggle_state_on">Activé</string>
+    <string name="toggle_state_off">Désactivé</string>
+    <string name="toggle_state_permission">Permission</string>
+    <string name="toggle_state_unavailable">Indisponible</string>
+    <string name="toggle_hint_bt_panel">Ouvre les réglages Bluetooth</string>
+    <string name="toggle_hint_wifi_panel">Ouvre le panneau Wi-Fi</string>
+    <string name="toggle_bt_content_desc">Basculer le Bluetooth</string>
+    <string name="toggle_wifi_content_desc">Basculer le Wi-Fi</string>
+
     <string name="status_location_on">Localisation activée</string>
     <string name="status_location_off">Localisation désactivée</string>
     <string name="status_subtitle_on">Les applications autorisées peuvent utiliser le GPS.</string>
@@ -38,6 +53,7 @@
     <string name="action_close">Fermer</string>
     <string name="action_save">Enregistrer</string>
 
+    <string name="section_connectivity">Connectivité</string>
     <string name="section_shortcuts">Raccourcis et système</string>
     <string name="menu_tile_title">Tuile de réglages rapides</string>
     <string name="menu_tile_desc_modern">Ajouter au panneau des réglages rapides Pixel</string>
@@ -45,13 +61,13 @@
     <string name="action_add_tile">Ajouter</string>
 
     <string name="menu_auto_title">Android Auto</string>
-    <string name="menu_auto_desc">Compatible · Afficher sur l\'écran voiture</string>
+    <string name="menu_auto_desc">Grille GPS, Bluetooth et Wi-Fi · Couleurs Material You</string>
     <string name="auto_sheet_title">Afficher dans Android Auto</string>
-    <string name="auto_sheet_status">Service CarAppService prêt</string>
+    <string name="auto_sheet_status">Grille Material You prête</string>
     <string name="auto_sheet_step_1">1. Ouvrez l\'application Android Auto dans les paramètres de votre téléphone.</string>
     <string name="auto_sheet_step_2">2. Appuyez plusieurs fois sur « Version » pour activer les paramètres développeur.</string>
     <string name="auto_sheet_step_3">3. Dans le menu ⋮ → Paramètres développeur, cochez « Sources inconnues » (nécessaire pour un APK installé hors Play Store).</string>
-    <string name="auto_sheet_step_4">4. Redémarrez Android Auto : « GPS Toggle » apparaîtra dans le lanceur.</string>
+    <string name="auto_sheet_step_4">4. Redémarrez Android Auto : « GPS Toggle » affichera vos tuiles GPS, Bluetooth et Wi-Fi.</string>
     <string name="action_open_auto_settings">Ouvrir Android Auto</string>
     <string name="snackbar_auto_settings_unavailable">Impossible d\'ouvrir les paramètres Android Auto.</string>
 
@@ -77,22 +93,40 @@
     <string name="snackbar_update_check_failed">Vérification impossible pour le moment.</string>
     <string name="snackbar_update_link_unavailable">Impossible d\'ouvrir la page de mise à jour.</string>
 
-    <string name="car_action_enable">Activer le GPS</string>
-    <string name="car_action_disable">Désactiver le GPS</string>
-    <string name="car_action_refresh">Actualiser</string>
-    <string name="car_permission_title">Permission ADB requise</string>
-    <string name="car_permission_subtitle">Accordez WRITE_SECURE_SETTINGS via ADB depuis votre ordinateur.</string>
+    <string name="car_status_on">Activé</string>
+    <string name="car_status_off">Désactivé</string>
+    <string name="car_status_adb_required">ADB requis</string>
+    <string name="car_status_permission">Permission</string>
+    <string name="car_status_unavailable">Indispo.</string>
     <string name="car_toast_enabled">GPS activé (mode 3)</string>
     <string name="car_toast_disabled">GPS désactivé (mode 0)</string>
     <string name="car_toast_permission_missing">Permission WRITE_SECURE_SETTINGS manquante</string>
+    <string name="car_toast_bt_on">Bluetooth activé</string>
+    <string name="car_toast_bt_off">Bluetooth désactivé</string>
+    <string name="car_toast_bt_permission">Autorisez Bluetooth dans l\'app téléphone</string>
+    <string name="car_toast_bt_restricted">Basculement Bluetooth restreint par Android 13+</string>
+    <string name="car_toast_bt_unavailable">Bluetooth indisponible</string>
+    <string name="car_toast_wifi_on">Wi-Fi activé</string>
+    <string name="car_toast_wifi_off">Wi-Fi désactivé</string>
+    <string name="car_toast_wifi_restricted">Utilisez le panneau Wi-Fi sur le téléphone</string>
+    <string name="car_toast_wifi_unavailable">Wi-Fi indisponible</string>
 
     <string name="snackbar_command_copied">Commande ADB copiée.</string>
     <string name="snackbar_gps_enabled">Localisation activée (mode 3).</string>
     <string name="snackbar_gps_disabled">Localisation désactivée (mode 0).</string>
+    <string name="snackbar_bt_enabled">Bluetooth activé.</string>
+    <string name="snackbar_bt_disabled">Bluetooth désactivé.</string>
+    <string name="snackbar_bt_permission_denied">Permission Bluetooth refusée.</string>
+    <string name="snackbar_bt_unavailable">Bluetooth indisponible sur cet appareil.</string>
+    <string name="snackbar_bt_settings_fallback">Réglages Bluetooth ouverts (restriction Android 13+).</string>
+    <string name="snackbar_wifi_enabled">Wi-Fi activé.</string>
+    <string name="snackbar_wifi_disabled">Wi-Fi désactivé.</string>
+    <string name="snackbar_wifi_unavailable">Wi-Fi indisponible sur cet appareil.</string>
+    <string name="snackbar_wifi_panel_fallback">Panneau Wi-Fi ouvert (restriction Android 10+).</string>
     <string name="snackbar_permission_granted">Permission WRITE_SECURE_SETTINGS accordée.</string>
     <string name="snackbar_permission_still_missing">Permission toujours manquante. Exécutez la commande ADB.</string>
     <string name="snackbar_toggle_failed">Échec de la modification : %1$s</string>
-    <string name="snackbar_settings_unavailable">Impossible d\'ouvrir les paramètres de localisation.</string>
+    <string name="snackbar_settings_unavailable">Impossible d\'ouvrir les paramètres.</string>
     <string name="snackbar_tile_added">Tuile ajoutée aux réglages rapides.</string>
     <string name="snackbar_tile_already_added">La tuile GPS Toggle est déjà ajoutée.</string>
     <string name="snackbar_tile_not_added">Ajout annulé ou indisponible.</string>

@@ -1,12 +1,14 @@
 package com.example
 
 import android.app.Application
+import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
 import android.location.LocationManager
+import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
@@ -27,6 +29,7 @@ data class GpsUiState(
     val packageName: String = "",
     val adbCommand: String = "",
     val showCommandWhenGranted: Boolean = false,
+    val connectivity: ConnectivityStatus = ConnectivityStatus(),
     val appVersionName: String = BuildConfig.VERSION_NAME,
     val githubRepo: String = "",
     val updateState: UpdateCheckResult = UpdateCheckResult.Idle,
@@ -34,6 +37,9 @@ data class GpsUiState(
 
 sealed interface GpsUiEvent {
     data class ShowMessage(val textResId: Int, val formatArg: String? = null) : GpsUiEvent
+    data object RequestBluetoothPermission : GpsUiEvent
+    data class OpenBluetoothSettings(val requestEnable: Boolean) : GpsUiEvent
+    data object OpenWifiPanel : GpsUiEvent
 }
 
 class GpsToggleViewModel(application: Application) : AndroidViewModel(application) {
@@ -44,7 +50,7 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
     private val _uiState = MutableStateFlow(readInitialUiState())
     val uiState: StateFlow<GpsUiState> = _uiState.asStateFlow()
 
-    private val _events = MutableSharedFlow<GpsUiEvent>(extraBufferCapacity = 4)
+    private val _events = MutableSharedFlow<GpsUiEvent>(extraBufferCapacity = 6)
     val events: SharedFlow<GpsUiEvent> = _events.asSharedFlow()
 
     private val locationObserver = object : ContentObserver(mainHandler) {
@@ -53,7 +59,7 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private val modeChangedReceiver = object : BroadcastReceiver() {
+    private val stateChangedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             refreshStatus()
         }
@@ -69,6 +75,7 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun refreshStatus(notifyPermissionCheck: Boolean = false) {
         val status = LocationController.readStatus(appContext)
+        val connectivity = ConnectivityController.readStatus(appContext)
         _uiState.update { current ->
             current.copy(
                 mode = status.mode,
@@ -76,6 +83,7 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
                 hasWriteSecureSettings = status.hasWriteSecureSettings,
                 packageName = status.packageName,
                 adbCommand = status.adbCommand,
+                connectivity = connectivity,
             )
         }
         LocationController.requestTileUpdate(appContext)
@@ -115,6 +123,68 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
                         formatArg = result.message,
                     )
                 )
+            }
+        }
+    }
+
+    fun onBluetoothClicked() {
+        val current = ConnectivityController.readStatus(appContext)
+        val wantEnable = !current.isBluetoothEnabled
+
+        when (val result = ConnectivityController.toggleBluetooth(appContext)) {
+            is SystemToggleResult.Success -> {
+                refreshStatus()
+                val res = if (result.enabled) {
+                    R.string.snackbar_bt_enabled
+                } else {
+                    R.string.snackbar_bt_disabled
+                }
+                _events.tryEmit(GpsUiEvent.ShowMessage(res))
+            }
+
+            SystemToggleResult.PermissionRequired -> {
+                _events.tryEmit(GpsUiEvent.RequestBluetoothPermission)
+            }
+
+            SystemToggleResult.OpenPanelRequired -> {
+                _events.tryEmit(GpsUiEvent.OpenBluetoothSettings(requestEnable = wantEnable))
+            }
+
+            SystemToggleResult.Unavailable -> {
+                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_bt_unavailable))
+            }
+
+            is SystemToggleResult.Error -> {
+                _events.tryEmit(
+                    GpsUiEvent.ShowMessage(R.string.snackbar_toggle_failed, result.message)
+                )
+            }
+        }
+    }
+
+    fun onWifiClicked() {
+        when (val result = ConnectivityController.toggleWifi(appContext)) {
+            is SystemToggleResult.Success -> {
+                refreshStatus()
+                val res = if (result.enabled) {
+                    R.string.snackbar_wifi_enabled
+                } else {
+                    R.string.snackbar_wifi_disabled
+                }
+                _events.tryEmit(GpsUiEvent.ShowMessage(res))
+            }
+
+            SystemToggleResult.OpenPanelRequired,
+            SystemToggleResult.PermissionRequired -> {
+                _events.tryEmit(GpsUiEvent.OpenWifiPanel)
+            }
+
+            SystemToggleResult.Unavailable -> {
+                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_wifi_unavailable))
+            }
+
+            is SystemToggleResult.Error -> {
+                _events.tryEmit(GpsUiEvent.OpenWifiPanel)
             }
         }
     }
@@ -195,6 +265,7 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
             hasWriteSecureSettings = status.hasWriteSecureSettings,
             packageName = status.packageName,
             adbCommand = status.adbCommand,
+            connectivity = ConnectivityController.readStatus(appContext),
             appVersionName = BuildConfig.VERSION_NAME,
             githubRepo = UpdateChecker.getSavedRepo(appContext),
         )
@@ -211,8 +282,10 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
             val filter = IntentFilter().apply {
                 addAction(LocationManager.MODE_CHANGED_ACTION)
                 addAction(LocationManager.PROVIDERS_CHANGED_ACTION)
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
             }
-            appContext.registerReceiver(modeChangedReceiver, filter)
+            appContext.registerReceiver(stateChangedReceiver, filter)
             observersRegistered = true
         } catch (_: Exception) {
             // Do not crash if observer registration is restricted in a test environment.
@@ -226,7 +299,7 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (_: Exception) {
             }
             try {
-                appContext.unregisterReceiver(modeChangedReceiver)
+                appContext.unregisterReceiver(stateChangedReceiver)
             } catch (_: Exception) {
             }
             observersRegistered = false

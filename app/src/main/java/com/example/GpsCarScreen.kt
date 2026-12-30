@@ -1,17 +1,23 @@
 package com.example
 
+import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.database.ContentObserver
+import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
-import androidx.car.app.model.CarColor
+import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarIcon
-import androidx.car.app.model.Pane
-import androidx.car.app.model.PaneTemplate
-import androidx.car.app.model.Row
+import androidx.car.app.model.GridItem
+import androidx.car.app.model.GridTemplate
+import androidx.car.app.model.ItemList
 import androidx.car.app.model.Template
 import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -21,135 +27,206 @@ class GpsCarScreen(carContext: CarContext) : Screen(carContext) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var locationObserver: ContentObserver? = null
+    private var stateReceiver: BroadcastReceiver? = null
 
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                registerObserver()
+                registerObservers()
                 invalidate()
             }
 
             override fun onStop(owner: LifecycleOwner) {
-                unregisterObserver()
+                unregisterObservers()
             }
         })
     }
 
     override fun onGetTemplate(): Template {
-        val status = LocationController.readStatus(carContext)
-        val paneBuilder = Pane.Builder()
+        val locationStatus = LocationController.readStatus(carContext)
+        val connStatus = ConnectivityController.readStatus(carContext)
+        val isDark = carContext.isDarkMode
 
-        val statusIconRes = if (status.isEnabled) {
-            R.drawable.ic_gps_tile_on
-        } else {
-            R.drawable.ic_gps_tile_off
+        // 1. GPS Tile
+        val gpsIcon = CarTileIconFactory.createTileIcon(
+            context = carContext,
+            iconRes = if (locationStatus.isEnabled) R.drawable.ic_gps_tile_on else R.drawable.ic_gps_tile_off,
+            isActive = locationStatus.isEnabled,
+            isDarkMode = isDark,
+            isWarning = !locationStatus.hasWriteSecureSettings,
+        )
+        val gpsSubtitle = when {
+            !locationStatus.hasWriteSecureSettings -> carContext.getString(R.string.car_status_adb_required)
+            locationStatus.isEnabled -> carContext.getString(R.string.car_status_on)
+            else -> carContext.getString(R.string.car_status_off)
         }
-        val statusTint = if (status.isEnabled) CarColor.GREEN else CarColor.DEFAULT
-        val statusCarIcon = CarIcon.Builder(
-            IconCompat.createWithResource(carContext, statusIconRes)
-        ).setTint(statusTint).build()
+        val gpsItem = GridItem.Builder()
+            .setTitle(carContext.getString(R.string.toggle_gps_short))
+            .setText(gpsSubtitle)
+            .setImage(gpsIcon, GridItem.IMAGE_TYPE_LARGE)
+            .setOnClickListener { handleGpsToggle() }
+            .build()
 
-        val statusTitle = carContext.getString(
-            if (status.isEnabled) R.string.status_location_on else R.string.status_location_off
+        // 2. Bluetooth Tile
+        val btIcon = CarTileIconFactory.createTileIcon(
+            context = carContext,
+            iconRes = if (connStatus.isBluetoothEnabled) R.drawable.ic_bt_on else R.drawable.ic_bt_off,
+            isActive = connStatus.isBluetoothEnabled,
+            isDarkMode = isDark,
+            isWarning = connStatus.isBluetoothAvailable && !connStatus.hasBluetoothPermission,
         )
-        val modeHint = carContext.getString(
-            when (status.mode) {
-                LocationController.LOCATION_MODE_OFF -> R.string.mode_hint_off
-                LocationController.LOCATION_MODE_SENSORS_ONLY -> R.string.mode_hint_sensors
-                LocationController.LOCATION_MODE_BATTERY_SAVING -> R.string.mode_hint_battery
-                else -> R.string.mode_hint_on
-            }
-        )
-        val modeSubtitle = "${carContext.getString(R.string.status_mode_value, status.mode)} · $modeHint"
-
-        paneBuilder.addRow(
-            Row.Builder()
-                .setTitle(statusTitle)
-                .addText(modeSubtitle)
-                .setImage(statusCarIcon)
-                .build()
-        )
-
-        if (!status.hasWriteSecureSettings) {
-            paneBuilder.addRow(
-                Row.Builder()
-                    .setTitle(carContext.getString(R.string.car_permission_title))
-                    .addText(carContext.getString(R.string.car_permission_subtitle))
-                    .build()
-            )
-            paneBuilder.addAction(
-                Action.Builder()
-                    .setTitle(carContext.getString(R.string.car_action_refresh))
-                    .setFlags(Action.FLAG_PRIMARY)
-                    .setOnClickListener { invalidate() }
-                    .build()
-            )
-        } else {
-            val toggleTitle = carContext.getString(
-                if (status.isEnabled) R.string.car_action_disable else R.string.car_action_enable
-            )
-            val toggleColor = if (status.isEnabled) CarColor.DEFAULT else CarColor.GREEN
-            paneBuilder.addAction(
-                Action.Builder()
-                    .setTitle(toggleTitle)
-                    .setBackgroundColor(toggleColor)
-                    .setFlags(Action.FLAG_PRIMARY)
-                    .setOnClickListener { handleToggle() }
-                    .build()
-            )
-            paneBuilder.addAction(
-                Action.Builder()
-                    .setTitle(carContext.getString(R.string.car_action_refresh))
-                    .setOnClickListener { invalidate() }
-                    .build()
-            )
+        val btSubtitle = when {
+            !connStatus.isBluetoothAvailable -> carContext.getString(R.string.car_status_unavailable)
+            !connStatus.hasBluetoothPermission -> carContext.getString(R.string.car_status_permission)
+            connStatus.isBluetoothEnabled -> carContext.getString(R.string.car_status_on)
+            else -> carContext.getString(R.string.car_status_off)
         }
+        val btItem = GridItem.Builder()
+            .setTitle(carContext.getString(R.string.toggle_bluetooth_title))
+            .setText(btSubtitle)
+            .setImage(btIcon, GridItem.IMAGE_TYPE_LARGE)
+            .setOnClickListener { handleBluetoothToggle() }
+            .build()
 
-        return PaneTemplate.Builder(paneBuilder.build())
+        // 3. Wi-Fi Tile
+        val wifiIcon = CarTileIconFactory.createTileIcon(
+            context = carContext,
+            iconRes = if (connStatus.isWifiEnabled) R.drawable.ic_wifi_on else R.drawable.ic_wifi_off,
+            isActive = connStatus.isWifiEnabled,
+            isDarkMode = isDark,
+        )
+        val wifiSubtitle = when {
+            !connStatus.isWifiAvailable -> carContext.getString(R.string.car_status_unavailable)
+            connStatus.isWifiEnabled -> carContext.getString(R.string.car_status_on)
+            else -> carContext.getString(R.string.car_status_off)
+        }
+        val wifiItem = GridItem.Builder()
+            .setTitle(carContext.getString(R.string.toggle_wifi_title))
+            .setText(wifiSubtitle)
+            .setImage(wifiIcon, GridItem.IMAGE_TYPE_LARGE)
+            .setOnClickListener { handleWifiToggle() }
+            .build()
+
+        val itemList = ItemList.Builder()
+            .addItem(gpsItem)
+            .addItem(btItem)
+            .addItem(wifiItem)
+            .build()
+
+        val refreshAction = Action.Builder()
+            .setIcon(
+                CarIcon.Builder(
+                    IconCompat.createWithResource(carContext, R.drawable.ic_car_refresh)
+                ).build()
+            )
+            .setOnClickListener { invalidate() }
+            .build()
+
+        return GridTemplate.Builder()
             .setTitle(carContext.getString(R.string.app_name))
             .setHeaderAction(Action.APP_ICON)
+            .setActionStrip(
+                ActionStrip.Builder()
+                    .addAction(refreshAction)
+                    .build()
+            )
+            .setSingleList(itemList)
             .build()
     }
 
-    private fun handleToggle() {
+    private fun handleGpsToggle() {
         val result = LocationController.toggleLocation(carContext)
-        val toastMessage = when (result) {
+        val message = when (result) {
             is ToggleResult.Success -> carContext.getString(
                 if (result.isEnabled) R.string.car_toast_enabled else R.string.car_toast_disabled
             )
             is ToggleResult.PermissionMissing -> carContext.getString(R.string.car_toast_permission_missing)
             is ToggleResult.Error -> result.message
         }
-        CarToast.makeText(carContext, toastMessage, CarToast.LENGTH_SHORT).show()
+        CarToast.makeText(carContext, message, CarToast.LENGTH_SHORT).show()
         invalidate()
     }
 
-    private fun registerObserver() {
-        if (locationObserver != null) return
-        val observer = object : ContentObserver(mainHandler) {
-            override fun onChange(selfChange: Boolean) {
-                invalidate()
+    private fun handleBluetoothToggle() {
+        val messageRes = when (ConnectivityController.toggleBluetooth(carContext)) {
+            is SystemToggleResult.Success -> {
+                val nowOn = ConnectivityController.readStatus(carContext).isBluetoothEnabled
+                if (nowOn) R.string.car_toast_bt_on else R.string.car_toast_bt_off
+            }
+            SystemToggleResult.PermissionRequired -> R.string.car_toast_bt_permission
+            SystemToggleResult.OpenPanelRequired -> R.string.car_toast_bt_restricted
+            SystemToggleResult.Unavailable -> R.string.car_toast_bt_unavailable
+            is SystemToggleResult.Error -> R.string.car_toast_bt_restricted
+        }
+        CarToast.makeText(carContext, carContext.getString(messageRes), CarToast.LENGTH_SHORT).show()
+        invalidate()
+    }
+
+    private fun handleWifiToggle() {
+        val messageRes = when (ConnectivityController.toggleWifi(carContext)) {
+            is SystemToggleResult.Success -> {
+                val nowOn = ConnectivityController.readStatus(carContext).isWifiEnabled
+                if (nowOn) R.string.car_toast_wifi_on else R.string.car_toast_wifi_off
+            }
+            SystemToggleResult.OpenPanelRequired -> R.string.car_toast_wifi_restricted
+            SystemToggleResult.PermissionRequired -> R.string.car_toast_wifi_restricted
+            SystemToggleResult.Unavailable -> R.string.car_toast_wifi_unavailable
+            is SystemToggleResult.Error -> R.string.car_toast_wifi_restricted
+        }
+        CarToast.makeText(carContext, carContext.getString(messageRes), CarToast.LENGTH_SHORT).show()
+        invalidate()
+    }
+
+    private fun registerObservers() {
+        if (locationObserver == null) {
+            val observer = object : ContentObserver(mainHandler) {
+                override fun onChange(selfChange: Boolean) {
+                    invalidate()
+                }
+            }
+            try {
+                carContext.contentResolver.registerContentObserver(
+                    LocationController.locationModeUri(),
+                    false,
+                    observer,
+                )
+                locationObserver = observer
+            } catch (_: Exception) {
             }
         }
-        try {
-            carContext.contentResolver.registerContentObserver(
-                LocationController.locationModeUri(),
-                false,
-                observer,
-            )
-            locationObserver = observer
-        } catch (_: Exception) {
-            // Safe fallback if observer registration is unavailable.
+
+        if (stateReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    invalidate()
+                }
+            }
+            val filter = IntentFilter().apply {
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            }
+            try {
+                carContext.registerReceiver(receiver, filter)
+                stateReceiver = receiver
+            } catch (_: Exception) {
+            }
         }
     }
 
-    private fun unregisterObserver() {
-        val observer = locationObserver ?: return
-        try {
-            carContext.contentResolver.unregisterContentObserver(observer)
-        } catch (_: Exception) {
-            // Ignore cleanup errors.
+    private fun unregisterObservers() {
+        locationObserver?.let {
+            try {
+                carContext.contentResolver.unregisterContentObserver(it)
+            } catch (_: Exception) {
+            }
+            locationObserver = null
         }
-        locationObserver = null
+        stateReceiver?.let {
+            try {
+                carContext.unregisterReceiver(it)
+            } catch (_: Exception) {
+            }
+            stateReceiver = null
+        }
     }
 }

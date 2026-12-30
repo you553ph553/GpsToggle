@@ -19,6 +19,61 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next version (+0.1)
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            RELEASE_TAG="${GITHUB_REF#refs/tags/}"
+            CLEAN="${RELEASE_TAG#v}"
+            CLEAN="${CLEAN%%-*}"
+            MAJOR="${CLEAN%%.*}"
+            MINOR="${CLEAN#*.}"
+            if [[ "$MINOR" == "$CLEAN" ]]; then MINOR=0; fi
+            MINOR="${MINOR%%.*}"
+          else
+            # Find highest existing vX.Y release or git tag (e.g. v1.0-debug, v1.1, v0.1).
+            ALL_TAGS=$( { gh release list --limit 100 --json tagName --jq '.[].tagName' 2>/dev/null || true; git tag -l 'v*'; } | sort -u )
+
+            BEST_TOTAL=-1
+            while IFS= read -r tag; do
+              [ -z "$tag" ] && continue
+              if [[ "$tag" =~ ^v([0-9]+)\.([0-9]+) ]]; then
+                M="${BASH_REMATCH[1]}"
+                m="${BASH_REMATCH[2]}"
+                TOTAL=$(( 10#$M * 10 + 10#$m ))
+                if (( TOTAL > BEST_TOTAL )); then
+                  BEST_TOTAL=$TOTAL
+                fi
+              fi
+            done <<< "$ALL_TAGS"
+
+            if (( BEST_TOTAL < 0 )); then
+              NEXT_TOTAL=1
+            else
+              NEXT_TOTAL=$(( BEST_TOTAL + 1 ))
+            fi
+
+            MAJOR=$(( NEXT_TOTAL / 10 ))
+            MINOR=$(( NEXT_TOTAL % 10 ))
+            RELEASE_TAG="v${MAJOR}.${MINOR}"
+          fi
+
+          VERSION_NAME="${MAJOR}.${MINOR}"
+          VERSION_CODE=$(( 10#$MAJOR * 10 + 10#$MINOR ))
+          if (( VERSION_CODE < 1 )); then VERSION_CODE=1; fi
+
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "Computed release: $RELEASE_TAG (versionName=$VERSION_NAME, versionCode=$VERSION_CODE)"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -111,35 +166,38 @@ jobs:
           fi
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: |
+          ./gradlew :app:assembleDebug \
+            -PappVersionName="${{ steps.version.outputs.version_name }}" \
+            -PappVersionCode="${{ steps.version.outputs.version_code }}" \
+            --stacktrace
 
       - name: Prepare APK copy
-        run: cp app/build/outputs/apk/debug/app-debug.apk GPS-Toggle-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk "GPS-Toggle-${{ steps.version.outputs.release_tag }}.apk"
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: gps-toggle-debug-apk
-          path: GPS-Toggle-debug.apk
+          name: gps-toggle-debug-${{ steps.version.outputs.release_tag }}
+          path: GPS-Toggle-${{ steps.version.outputs.release_tag }}.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Publish APK to GitHub Releases
         if: github.event_name != 'pull_request'
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            RELEASE_TAG="${GITHUB_REF#refs/tags/}"
-          else
-            RELEASE_TAG="v1.0-debug"
-          fi
+          APK_FILE="GPS-Toggle-${RELEASE_TAG}.apk"
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" GPS-Toggle-debug.apk --clobber
+            gh release upload "$RELEASE_TAG" "$APK_FILE" --clobber
           else
-            gh release create "$RELEASE_TAG" GPS-Toggle-debug.apk \
-              --title "GPS Toggle ($RELEASE_TAG)" \
-              --notes "APK debug compilé automatiquement pour GPS Toggle (com.youssef.gpstoggle)."
+            gh release create "$RELEASE_TAG" "$APK_FILE" \
+              --title "GPS Toggle ${RELEASE_TAG}" \
+              --notes "Version ${VERSION_NAME} — APK debug compilé automatiquement pour GPS Toggle (com.youssef.gpstoggle)."
           fi

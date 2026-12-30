@@ -74,7 +74,7 @@ class GpsToggleRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val pm = app.packageManager
         val appInfo = pm.getApplicationInfo(app.packageName, PackageManager.GET_META_DATA)
-        assertNotNull(appInfo.metaData?.get("com.google.android.gms.car.application"))
+        assertTrue((appInfo.metaData?.getInt("com.google.android.gms.car.application", 0) ?: 0) != 0)
         assertEquals(1, appInfo.metaData?.getInt("androidx.car.app.minCarApiLevel"))
 
         val carIntent = Intent("androidx.car.app.CarAppService")
@@ -94,5 +94,41 @@ class GpsToggleRobolectricTest {
         assertTrue(UpdateChecker.isNewerVersion("v2.0.0-debug", "1.9.9"))
         assertFalse(UpdateChecker.isNewerVersion("v1.0-debug", "1.0"))
         assertFalse(UpdateChecker.isNewerVersion("v0.9", "1.0"))
+    }
+
+    @Test
+    fun `connectivity controller handles missing bluetooth permission gracefully`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).denyPermissions(Manifest.permission.BLUETOOTH_CONNECT)
+
+        val status = ConnectivityController.readStatus(app)
+        assertFalse(status.hasBluetoothPermission)
+    }
+
+    @Test
+    fun `car tile icon factory creates Material You bitmaps cleanly`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val iconOnDark = CarTileIconFactory.createTileIcon(
+            context = app,
+            iconRes = R.drawable.ic_gps_tile_on,
+            isActive = true,
+            isDarkMode = true,
+        )
+        val iconOffLight = CarTileIconFactory.createTileIcon(
+            context = app,
+            iconRes = R.drawable.ic_wifi_off,
+            isActive = false,
+            isDarkMode = false,
+        )
+        val iconBtWarn = CarTileIconFactory.createTileIcon(
+            context = app,
+            iconRes = R.drawable.ic_bt_off,
+            isActive = false,
+            isDarkMode = true,
+            isWarning = true,
+        )
+        assertNotNull(iconOnDark.icon)
+        assertNotNull(iconOffLight.icon)
+        assertNotNull(iconBtWarn.icon)
     }
 }

@@ -1,6 +1,8 @@
 package com.example.ui
 
+import android.Manifest
 import android.app.StatusBarManager
+import android.bluetooth.BluetoothAdapter
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
@@ -10,26 +12,43 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -42,12 +61,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -56,8 +78,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.GpsTileService
 import com.example.GpsToggleViewModel
 import com.example.GpsUiEvent
+import com.example.GpsUiState
 import com.example.R
 import com.example.UpdateCheckResult
+
+enum class HomeTab {
+    TOGGLES,
+    SETTINGS,
+}
 
 @Composable
 fun GpsToggleScreen(
@@ -69,8 +97,24 @@ fun GpsToggleScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
 
+    var selectedTab by rememberSaveable { mutableStateOf(HomeTab.TOGGLES) }
     var showAutoSheet by remember { mutableStateOf(false) }
     var showUpdatesSheet by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = selectedTab != HomeTab.TOGGLES) {
+        selectedTab = HomeTab.TOGGLES
+    }
+
+    val btPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        viewModel.refreshStatus()
+        if (granted) {
+            viewModel.onBluetoothClicked()
+        } else {
+            viewModel.emitMessage(R.string.snackbar_bt_permission_denied)
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -96,6 +140,24 @@ fun GpsToggleScreen(
                         message = message,
                         duration = SnackbarDuration.Short,
                     )
+                }
+
+                GpsUiEvent.RequestBluetoothPermission -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        btPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                    }
+                }
+
+                is GpsUiEvent.OpenBluetoothSettings -> {
+                    openBluetoothPanel(context, event.requestEnable) { msgRes ->
+                        viewModel.emitMessage(msgRes)
+                    }
+                }
+
+                GpsUiEvent.OpenWifiPanel -> {
+                    openWifiPanel(context) { msgRes ->
+                        viewModel.emitMessage(msgRes)
+                    }
                 }
             }
         }
@@ -158,163 +220,147 @@ fun GpsToggleScreen(
 
     val canRequestAddTile = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    shape = MaterialTheme.shapes.medium,
-                    containerColor = MaterialTheme.colorScheme.inverseSurface,
-                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                )
-            }
-        },
-    ) { innerPadding ->
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            val isWideLayout = maxWidth >= 680.dp
-            val heroButtonSize = if (isWideLayout) 216.dp else (maxWidth * 0.50f).coerceIn(176.dp, 212.dp)
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val useNavigationRail = maxWidth >= 680.dp
+        val heroButtonSize = if (useNavigationRail) 216.dp else (maxWidth * 0.48f).coerceIn(176.dp, 212.dp)
 
-            if (isWideLayout) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 1040.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 28.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    PixelTopHeader(
-                        hasPermission = uiState.hasWriteSecureSettings,
-                        onRefreshClick = { viewModel.refreshStatus(notifyPermissionCheck = true) },
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        shape = MaterialTheme.shapes.medium,
+                        containerColor = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                     )
-
-                    AnimatedVisibility(
-                        visible = uiState.updateState is UpdateCheckResult.UpdateAvailable,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut(),
+                }
+            },
+            bottomBar = {
+                if (!useNavigationRail) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        windowInsets = WindowInsets.navigationBars,
                     ) {
-                        val available = uiState.updateState as? UpdateCheckResult.UpdateAvailable
-                        if (available != null) {
-                            DiscreetUpdateBanner(
-                                updateAvailable = available,
-                                onOpenRelease = { openReleaseUrl(available.releaseUrl) },
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        PixelHeroToggleCard(
-                            uiState = uiState,
-                            buttonDiameter = heroButtonSize,
-                            onToggleClicked = viewModel::onToggleClicked,
-                            modifier = Modifier.weight(1f),
+                        NavigationBarItem(
+                            selected = selectedTab == HomeTab.TOGGLES,
+                            onClick = { selectedTab = HomeTab.TOGGLES },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selectedTab == HomeTab.TOGGLES) {
+                                        Icons.Rounded.Tune
+                                    } else {
+                                        Icons.Outlined.Tune
+                                    },
+                                    contentDescription = stringResource(R.string.tab_toggles),
+                                )
+                            },
+                            label = { Text(stringResource(R.string.tab_toggles)) },
+                            modifier = Modifier.testTag("nav_tab_toggles"),
                         )
+                        NavigationBarItem(
+                            selected = selectedTab == HomeTab.SETTINGS,
+                            onClick = { selectedTab = HomeTab.SETTINGS },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selectedTab == HomeTab.SETTINGS) {
+                                        Icons.Rounded.Settings
+                                    } else {
+                                        Icons.Outlined.Settings
+                                    },
+                                    contentDescription = stringResource(R.string.tab_settings),
+                                )
+                            },
+                            label = { Text(stringResource(R.string.tab_settings)) },
+                            modifier = Modifier.testTag("nav_tab_settings"),
+                        )
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (useNavigationRail) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxHeight(),
+                    ) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        NavigationRailItem(
+                            selected = selectedTab == HomeTab.TOGGLES,
+                            onClick = { selectedTab = HomeTab.TOGGLES },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selectedTab == HomeTab.TOGGLES) {
+                                        Icons.Rounded.Tune
+                                    } else {
+                                        Icons.Outlined.Tune
+                                    },
+                                    contentDescription = stringResource(R.string.tab_toggles),
+                                )
+                            },
+                            label = { Text(stringResource(R.string.tab_toggles)) },
+                            modifier = Modifier.testTag("nav_tab_toggles"),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        NavigationRailItem(
+                            selected = selectedTab == HomeTab.SETTINGS,
+                            onClick = { selectedTab = HomeTab.SETTINGS },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selectedTab == HomeTab.SETTINGS) {
+                                        Icons.Rounded.Settings
+                                    } else {
+                                        Icons.Outlined.Settings
+                                    },
+                                    contentDescription = stringResource(R.string.tab_settings),
+                                )
+                            },
+                            label = { Text(stringResource(R.string.tab_settings)) },
+                            modifier = Modifier.testTag("nav_tab_settings"),
+                        )
+                    }
+                }
 
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(18.dp),
-                        ) {
-                            PixelAdbCard(
-                                hasPermission = uiState.hasWriteSecureSettings,
-                                adbCommand = uiState.adbCommand,
-                                showCommandWhenGranted = uiState.showCommandWhenGranted,
-                                onCopyCommand = copyCommand,
-                                onRecheckPermission = {
-                                    viewModel.refreshStatus(notifyPermissionCheck = true)
-                                },
-                                onToggleCommandVisibility = viewModel::toggleCommandVisibilityWhenGranted,
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Crossfade(
+                        targetState = selectedTab,
+                        label = "home_tab_transition",
+                    ) { tab ->
+                        when (tab) {
+                            HomeTab.TOGGLES -> TogglesTabContent(
+                                uiState = uiState,
+                                heroButtonSize = heroButtonSize,
+                                onRefreshClick = { viewModel.refreshStatus(notifyPermissionCheck = true) },
+                                onGpsToggleClick = viewModel::onToggleClicked,
+                                onBluetoothClick = viewModel::onBluetoothClicked,
+                                onWifiClick = viewModel::onWifiClicked,
+                                onOpenRelease = openReleaseUrl,
                             )
 
-                            PixelSettingsMenuGroup(
+                            HomeTab.SETTINGS -> SettingsTabContent(
+                                uiState = uiState,
                                 canRequestAddTile = canRequestAddTile,
-                                appVersionName = uiState.appVersionName,
-                                updateState = uiState.updateState,
+                                onRefreshClick = { viewModel.refreshStatus(notifyPermissionCheck = true) },
+                                onCopyCommand = copyCommand,
+                                onRecheckPermission = { viewModel.refreshStatus(notifyPermissionCheck = true) },
+                                onToggleCommandVisibility = viewModel::toggleCommandVisibilityWhenGranted,
                                 onAddTileClick = requestAddTile,
                                 onAndroidAutoClick = { showAutoSheet = true },
                                 onOpenLocationSettingsClick = openLocationSettings,
                                 onUpdatesClick = { showUpdatesSheet = true },
+                                onOpenRelease = openReleaseUrl,
                             )
                         }
                     }
-
-                    PixelFooter(
-                        packageName = uiState.packageName,
-                        versionName = uiState.appVersionName,
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 560.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    PixelTopHeader(
-                        hasPermission = uiState.hasWriteSecureSettings,
-                        onRefreshClick = { viewModel.refreshStatus(notifyPermissionCheck = true) },
-                    )
-
-                    AnimatedVisibility(
-                        visible = uiState.updateState is UpdateCheckResult.UpdateAvailable,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut(),
-                    ) {
-                        val available = uiState.updateState as? UpdateCheckResult.UpdateAvailable
-                        if (available != null) {
-                            DiscreetUpdateBanner(
-                                updateAvailable = available,
-                                onOpenRelease = { openReleaseUrl(available.releaseUrl) },
-                            )
-                        }
-                    }
-
-                    PixelHeroToggleCard(
-                        uiState = uiState,
-                        buttonDiameter = heroButtonSize,
-                        onToggleClicked = viewModel::onToggleClicked,
-                    )
-
-                    PixelAdbCard(
-                        hasPermission = uiState.hasWriteSecureSettings,
-                        adbCommand = uiState.adbCommand,
-                        showCommandWhenGranted = uiState.showCommandWhenGranted,
-                        onCopyCommand = copyCommand,
-                        onRecheckPermission = {
-                            viewModel.refreshStatus(notifyPermissionCheck = true)
-                        },
-                        onToggleCommandVisibility = viewModel::toggleCommandVisibilityWhenGranted,
-                    )
-
-                    PixelSettingsMenuGroup(
-                        canRequestAddTile = canRequestAddTile,
-                        appVersionName = uiState.appVersionName,
-                        updateState = uiState.updateState,
-                        onAddTileClick = requestAddTile,
-                        onAndroidAutoClick = { showAutoSheet = true },
-                        onOpenLocationSettingsClick = openLocationSettings,
-                        onUpdatesClick = { showUpdatesSheet = true },
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    PixelFooter(
-                        packageName = uiState.packageName,
-                        versionName = uiState.appVersionName,
-                    )
                 }
             }
         }
@@ -347,6 +393,126 @@ fun GpsToggleScreen(
 }
 
 @Composable
+private fun TogglesTabContent(
+    uiState: GpsUiState,
+    heroButtonSize: Dp,
+    onRefreshClick: () -> Unit,
+    onGpsToggleClick: () -> Unit,
+    onBluetoothClick: () -> Unit,
+    onWifiClick: () -> Unit,
+    onOpenRelease: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 600.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        PixelTopHeader(
+            hasPermission = uiState.hasWriteSecureSettings,
+            onRefreshClick = onRefreshClick,
+        )
+
+        AnimatedVisibility(
+            visible = uiState.updateState is UpdateCheckResult.UpdateAvailable,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            val available = uiState.updateState as? UpdateCheckResult.UpdateAvailable
+            if (available != null) {
+                DiscreetUpdateBanner(
+                    updateAvailable = available,
+                    onOpenRelease = { onOpenRelease(available.releaseUrl) },
+                )
+            }
+        }
+
+        PixelHeroToggleCard(
+            uiState = uiState,
+            buttonDiameter = heroButtonSize,
+            onToggleClicked = onGpsToggleClick,
+        )
+
+        ConnectivityTogglesRow(
+            connectivity = uiState.connectivity,
+            onBluetoothClick = onBluetoothClick,
+            onWifiClick = onWifiClick,
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun SettingsTabContent(
+    uiState: GpsUiState,
+    canRequestAddTile: Boolean,
+    onRefreshClick: () -> Unit,
+    onCopyCommand: () -> Unit,
+    onRecheckPermission: () -> Unit,
+    onToggleCommandVisibility: () -> Unit,
+    onAddTileClick: () -> Unit,
+    onAndroidAutoClick: () -> Unit,
+    onOpenLocationSettingsClick: () -> Unit,
+    onUpdatesClick: () -> Unit,
+    onOpenRelease: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 600.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        PixelTopHeader(
+            hasPermission = uiState.hasWriteSecureSettings,
+            onRefreshClick = onRefreshClick,
+        )
+
+        AnimatedVisibility(
+            visible = uiState.updateState is UpdateCheckResult.UpdateAvailable,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            val available = uiState.updateState as? UpdateCheckResult.UpdateAvailable
+            if (available != null) {
+                DiscreetUpdateBanner(
+                    updateAvailable = available,
+                    onOpenRelease = { onOpenRelease(available.releaseUrl) },
+                )
+            }
+        }
+
+        PixelAdbCard(
+            hasPermission = uiState.hasWriteSecureSettings,
+            adbCommand = uiState.adbCommand,
+            showCommandWhenGranted = uiState.showCommandWhenGranted,
+            onCopyCommand = onCopyCommand,
+            onRecheckPermission = onRecheckPermission,
+            onToggleCommandVisibility = onToggleCommandVisibility,
+        )
+
+        PixelSettingsMenuGroup(
+            canRequestAddTile = canRequestAddTile,
+            appVersionName = uiState.appVersionName,
+            updateState = uiState.updateState,
+            onAddTileClick = onAddTileClick,
+            onAndroidAutoClick = onAndroidAutoClick,
+            onOpenLocationSettingsClick = onOpenLocationSettingsClick,
+            onUpdatesClick = onUpdatesClick,
+        )
+
+        PixelFooter(
+            packageName = uiState.packageName,
+            versionName = uiState.appVersionName,
+        )
+    }
+}
+
+@Composable
 private fun PixelFooter(
     packageName: String,
     versionName: String,
@@ -370,6 +536,53 @@ private fun PixelFooter(
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.56f),
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+private fun openBluetoothPanel(
+    context: Context,
+    requestEnable: Boolean,
+    onMessage: (Int) -> Unit,
+) {
+    try {
+        if (requestEnable) {
+            context.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+            onMessage(R.string.snackbar_bt_settings_fallback)
+        } else {
+            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            onMessage(R.string.snackbar_bt_settings_fallback)
+        }
+    } catch (_: SecurityException) {
+        try {
+            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            onMessage(R.string.snackbar_bt_settings_fallback)
+        } catch (_: Exception) {
+            onMessage(R.string.snackbar_settings_unavailable)
+        }
+    } catch (_: Exception) {
+        try {
+            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            onMessage(R.string.snackbar_bt_settings_fallback)
+        } catch (_: Exception) {
+            onMessage(R.string.snackbar_settings_unavailable)
+        }
+    }
+}
+
+private fun openWifiPanel(
+    context: Context,
+    onMessage: (Int) -> Unit,
+) {
+    try {
+        context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
+        onMessage(R.string.snackbar_wifi_panel_fallback)
+    } catch (_: Exception) {
+        try {
+            context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+            onMessage(R.string.snackbar_wifi_panel_fallback)
+        } catch (_: Exception) {
+            onMessage(R.string.snackbar_settings_unavailable)
+        }
     }
 }
 
