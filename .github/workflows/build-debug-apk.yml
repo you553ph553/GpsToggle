@@ -3,30 +3,92 @@ name: Build Debug APK
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-debug:
-    name: Compile Debug APK
+    name: Compile Debug APK & Release
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure Android SDK (API 37)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_DIR"
+
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+
+          # Find existing sdkmanager or install official command-line tools.
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_DIR/cmdline-tools/bin/sdkmanager" \
+            "$(command -v sdkmanager || true)"; do
+            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Downloading Android command-line tools..."
+            TMP_ZIP="/tmp/cmdline-tools.zip"
+            TMP_EXTRACT="/tmp/cmdline-tools-extract"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TMP_ZIP"
+            rm -rf "$TMP_EXTRACT" "$SDK_DIR/cmdline-tools/latest"
+            mkdir -p "$TMP_EXTRACT" "$SDK_DIR/cmdline-tools"
+            unzip -q "$TMP_ZIP" -d "$TMP_EXTRACT"
+            mv "$TMP_EXTRACT/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
+            rm -rf "$TMP_ZIP" "$TMP_EXTRACT"
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+            chmod +x "$SDKMANAGER"
+          fi
+
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+
+          echo "Accepting Android SDK licenses..."
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null
+          set -o pipefail
+
+          echo "Installing platform-tools, API 37 platform, and build-tools..."
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools"
+          if ! "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-37.0"; then
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-37"
+          fi
+          if ! "$SDKMANAGER" --sdk_root="$SDK_DIR" "build-tools;37.0.0"; then
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "build-tools;36.0.0"
+          fi
+
+          # Compatibility symlink if AGP looks for android-37 instead of android-37.0.
+          if [ -d "$SDK_DIR/platforms/android-37.0" ] && [ ! -e "$SDK_DIR/platforms/android-37" ]; then
+            ln -s "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/platforms/android-37"
+          fi
+
+          echo "Installed SDK platforms:"
+          ls -la "$SDK_DIR/platforms" || true
+          echo "Installed build-tools:"
+          ls -la "$SDK_DIR/build-tools" || true
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -51,10 +113,33 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
+      - name: Prepare APK copy
+        run: cp app/build/outputs/apk/debug/app-debug.apk GPS-Toggle-debug.apk
+
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: gps-toggle-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: GPS-Toggle-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish APK to GitHub Releases
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            RELEASE_TAG="${GITHUB_REF#refs/tags/}"
+          else
+            RELEASE_TAG="v1.0-debug"
+          fi
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" GPS-Toggle-debug.apk --clobber
+          else
+            gh release create "$RELEASE_TAG" GPS-Toggle-debug.apk \
+              --title "GPS Toggle ($RELEASE_TAG)" \
+              --notes "APK debug compilé automatiquement pour GPS Toggle (com.youssef.gpstoggle)."
+          fi
