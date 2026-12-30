@@ -37,6 +37,7 @@ class GpsCarScreen(carContext: CarContext) : Screen(carContext) {
             }
 
             override fun onStop(owner: LifecycleOwner) {
+                mainHandler.removeCallbacksAndMessages(null)
                 unregisterObservers()
             }
         })
@@ -68,18 +69,19 @@ class GpsCarScreen(carContext: CarContext) : Screen(carContext) {
             .build()
 
         // 2. Bluetooth Tile
+        val btActive = connStatus.isBluetoothEnabled || connStatus.bluetoothPhase == TogglePhase.TURNING_ON
         val btIcon = CarTileIconFactory.createTileIcon(
             context = carContext,
-            iconRes = if (connStatus.isBluetoothEnabled) R.drawable.ic_bt_on else R.drawable.ic_bt_off,
-            isActive = connStatus.isBluetoothEnabled,
+            iconRes = if (btActive) R.drawable.ic_bt_on else R.drawable.ic_bt_off,
+            isActive = btActive,
             isDarkMode = isDark,
-            isWarning = connStatus.isBluetoothAvailable && !connStatus.hasBluetoothPermission,
         )
-        val btSubtitle = when {
-            !connStatus.isBluetoothAvailable -> carContext.getString(R.string.car_status_unavailable)
-            !connStatus.hasBluetoothPermission -> carContext.getString(R.string.car_status_permission)
-            connStatus.isBluetoothEnabled -> carContext.getString(R.string.car_status_on)
-            else -> carContext.getString(R.string.car_status_off)
+        val btSubtitle = when (connStatus.bluetoothPhase) {
+            TogglePhase.ON -> carContext.getString(R.string.car_status_on)
+            TogglePhase.OFF -> carContext.getString(R.string.car_status_off)
+            TogglePhase.TURNING_ON -> carContext.getString(R.string.toggle_state_turning_on)
+            TogglePhase.TURNING_OFF -> carContext.getString(R.string.toggle_state_turning_off)
+            TogglePhase.UNAVAILABLE -> carContext.getString(R.string.car_status_unavailable)
         }
         val btItem = GridItem.Builder()
             .setTitle(carContext.getString(R.string.toggle_bluetooth_title))
@@ -89,16 +91,19 @@ class GpsCarScreen(carContext: CarContext) : Screen(carContext) {
             .build()
 
         // 3. Wi-Fi Tile
+        val wifiActive = connStatus.isWifiEnabled || connStatus.wifiPhase == TogglePhase.TURNING_ON
         val wifiIcon = CarTileIconFactory.createTileIcon(
             context = carContext,
-            iconRes = if (connStatus.isWifiEnabled) R.drawable.ic_wifi_on else R.drawable.ic_wifi_off,
-            isActive = connStatus.isWifiEnabled,
+            iconRes = if (wifiActive) R.drawable.ic_wifi_on else R.drawable.ic_wifi_off,
+            isActive = wifiActive,
             isDarkMode = isDark,
         )
-        val wifiSubtitle = when {
-            !connStatus.isWifiAvailable -> carContext.getString(R.string.car_status_unavailable)
-            connStatus.isWifiEnabled -> carContext.getString(R.string.car_status_on)
-            else -> carContext.getString(R.string.car_status_off)
+        val wifiSubtitle = when (connStatus.wifiPhase) {
+            TogglePhase.ON -> carContext.getString(R.string.car_status_on)
+            TogglePhase.OFF -> carContext.getString(R.string.car_status_off)
+            TogglePhase.TURNING_ON -> carContext.getString(R.string.toggle_state_turning_on)
+            TogglePhase.TURNING_OFF -> carContext.getString(R.string.toggle_state_turning_off)
+            TogglePhase.UNAVAILABLE -> carContext.getString(R.string.car_status_unavailable)
         }
         val wifiItem = GridItem.Builder()
             .setTitle(carContext.getString(R.string.toggle_wifi_title))
@@ -107,6 +112,7 @@ class GpsCarScreen(carContext: CarContext) : Screen(carContext) {
             .setOnClickListener { handleWifiToggle() }
             .build()
 
+        // Exactly 3 balanced tiles for clean centered presentation inside GridTemplate.
         val itemList = ItemList.Builder()
             .addItem(gpsItem)
             .addItem(btItem)
@@ -148,33 +154,36 @@ class GpsCarScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     private fun handleBluetoothToggle() {
-        val messageRes = when (ConnectivityController.toggleBluetooth(carContext)) {
+        val result = ConnectivityController.toggleBluetooth(carContext)
+        val messageRes = when (result) {
             is SystemToggleResult.Success -> {
-                val nowOn = ConnectivityController.readStatus(carContext).isBluetoothEnabled
-                if (nowOn) R.string.car_toast_bt_on else R.string.car_toast_bt_off
+                scheduleRealStateRefresh()
+                if (result.requestedEnabled) R.string.snackbar_bt_enabling else R.string.snackbar_bt_disabling
             }
-            SystemToggleResult.PermissionRequired -> R.string.car_toast_bt_permission
-            SystemToggleResult.OpenPanelRequired -> R.string.car_toast_bt_restricted
+            SystemToggleResult.Failed -> R.string.snackbar_bt_failed
             SystemToggleResult.Unavailable -> R.string.car_toast_bt_unavailable
-            is SystemToggleResult.Error -> R.string.car_toast_bt_restricted
         }
         CarToast.makeText(carContext, carContext.getString(messageRes), CarToast.LENGTH_SHORT).show()
         invalidate()
     }
 
     private fun handleWifiToggle() {
-        val messageRes = when (ConnectivityController.toggleWifi(carContext)) {
+        val result = ConnectivityController.toggleWifi(carContext)
+        val messageRes = when (result) {
             is SystemToggleResult.Success -> {
-                val nowOn = ConnectivityController.readStatus(carContext).isWifiEnabled
-                if (nowOn) R.string.car_toast_wifi_on else R.string.car_toast_wifi_off
+                scheduleRealStateRefresh()
+                if (result.requestedEnabled) R.string.snackbar_wifi_enabling else R.string.snackbar_wifi_disabling
             }
-            SystemToggleResult.OpenPanelRequired -> R.string.car_toast_wifi_restricted
-            SystemToggleResult.PermissionRequired -> R.string.car_toast_wifi_restricted
+            SystemToggleResult.Failed -> R.string.snackbar_wifi_failed
             SystemToggleResult.Unavailable -> R.string.car_toast_wifi_unavailable
-            is SystemToggleResult.Error -> R.string.car_toast_wifi_restricted
         }
         CarToast.makeText(carContext, carContext.getString(messageRes), CarToast.LENGTH_SHORT).show()
         invalidate()
+    }
+
+    private fun scheduleRealStateRefresh() {
+        mainHandler.postDelayed({ invalidate() }, 700L)
+        mainHandler.postDelayed({ invalidate() }, 1800L)
     }
 
     private fun registerObservers() {

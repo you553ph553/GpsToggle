@@ -46,7 +46,9 @@ class GpsTileService : TileService() {
             !status.hasWriteSecureSettings -> {
                 tile.state = Tile.STATE_UNAVAILABLE
                 tile.icon = Icon.createWithResource(this, R.drawable.ic_gps_tile_off)
-                tile.subtitle = getString(R.string.tile_subtitle_permission_missing)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    tile.subtitle = getString(R.string.tile_subtitle_permission_missing)
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     tile.stateDescription = getString(R.string.tile_state_description_missing)
                 }
@@ -55,7 +57,9 @@ class GpsTileService : TileService() {
             status.isEnabled -> {
                 tile.state = Tile.STATE_ACTIVE
                 tile.icon = Icon.createWithResource(this, R.drawable.ic_gps_tile_on)
-                tile.subtitle = getString(R.string.tile_subtitle_on)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    tile.subtitle = getString(R.string.tile_subtitle_on)
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     tile.stateDescription = getString(R.string.tile_state_description_on)
                 }
@@ -64,7 +68,9 @@ class GpsTileService : TileService() {
             else -> {
                 tile.state = Tile.STATE_INACTIVE
                 tile.icon = Icon.createWithResource(this, R.drawable.ic_gps_tile_off)
-                tile.subtitle = getString(R.string.tile_subtitle_off)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    tile.subtitle = getString(R.string.tile_subtitle_off)
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     tile.stateDescription = getString(R.string.tile_state_description_off)
                 }

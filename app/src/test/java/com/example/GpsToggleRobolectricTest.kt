@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.wifi.WifiManager
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -21,10 +22,12 @@ import org.robolectric.annotation.Config
 class GpsToggleRobolectricTest {
 
     @Test
-    fun `app metadata and package name match requirements`() {
+    fun `app metadata, package name, and sdk targets match requirements`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         assertEquals("GPS Toggle", app.getString(R.string.app_name))
         assertEquals("com.youssef.gpstoggle", app.packageName)
+        assertEquals(28, app.applicationInfo.targetSdkVersion)
+        assertEquals(26, app.applicationInfo.minSdkVersion)
     }
 
     @Test
@@ -97,12 +100,21 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
-    fun `connectivity controller handles missing bluetooth permission gracefully`() {
+    @Suppress("DEPRECATION")
+    fun `wifi direct toggle updates real WifiManager state`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        shadowOf(app).denyPermissions(Manifest.permission.BLUETOOTH_CONNECT)
+        val wifiManager = app.getSystemService(WifiManager::class.java)
+        wifiManager.isWifiEnabled = false
 
-        val status = ConnectivityController.readStatus(app)
-        assertFalse(status.hasBluetoothPermission)
+        val enableResult = ConnectivityController.toggleWifi(app)
+        assertTrue(enableResult is SystemToggleResult.Success)
+        assertTrue((enableResult as SystemToggleResult.Success).requestedEnabled)
+        assertTrue(ConnectivityController.readStatus(app).isWifiEnabled)
+
+        val disableResult = ConnectivityController.toggleWifi(app)
+        assertTrue(disableResult is SystemToggleResult.Success)
+        assertFalse((disableResult as SystemToggleResult.Success).requestedEnabled)
+        assertFalse(ConnectivityController.readStatus(app).isWifiEnabled)
     }
 
     @Test

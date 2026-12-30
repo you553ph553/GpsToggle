@@ -1,43 +1,34 @@
 package com.example
 
-import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
-import android.os.Build
+
+enum class TogglePhase {
+    ON,
+    OFF,
+    TURNING_ON,
+    TURNING_OFF,
+    UNAVAILABLE,
+}
 
 data class ConnectivityStatus(
     val isBluetoothAvailable: Boolean = false,
     val isBluetoothEnabled: Boolean = false,
-    val hasBluetoothPermission: Boolean = true,
+    val bluetoothPhase: TogglePhase = TogglePhase.OFF,
     val isWifiAvailable: Boolean = false,
     val isWifiEnabled: Boolean = false,
+    val wifiPhase: TogglePhase = TogglePhase.OFF,
 )
 
 sealed interface SystemToggleResult {
-    data class Success(val enabled: Boolean) : SystemToggleResult
-    data object PermissionRequired : SystemToggleResult
-    data object OpenPanelRequired : SystemToggleResult
+    data class Success(val requestedEnabled: Boolean) : SystemToggleResult
+    data object Failed : SystemToggleResult
     data object Unavailable : SystemToggleResult
-    data class Error(val message: String) : SystemToggleResult
 }
 
 object ConnectivityController {
-
-    fun requiresBluetoothConnectPermission(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-
-    fun hasBluetoothConnectPermission(context: Context): Boolean {
-        if (!requiresBluetoothConnectPermission()) return true
-        return try {
-            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
-                PackageManager.PERMISSION_GRANTED
-        } catch (_: Exception) {
-            false
-        }
-    }
 
     fun getBluetoothAdapter(context: Context): BluetoothAdapter? = try {
         context.getSystemService(BluetoothManager::class.java)?.adapter
@@ -51,14 +42,26 @@ object ConnectivityController {
         null
     }
 
+    @Suppress("MissingPermission")
     fun readStatus(context: Context): ConnectivityStatus {
         val btAdapter = getBluetoothAdapter(context)
-        val hasBtPermission = hasBluetoothConnectPermission(context)
-        val btEnabled = if (btAdapter != null && hasBtPermission) {
+        val btPhase = if (btAdapter == null) {
+            TogglePhase.UNAVAILABLE
+        } else {
+            try {
+                when (btAdapter.state) {
+                    BluetoothAdapter.STATE_ON -> TogglePhase.ON
+                    BluetoothAdapter.STATE_TURNING_ON -> TogglePhase.TURNING_ON
+                    BluetoothAdapter.STATE_TURNING_OFF -> TogglePhase.TURNING_OFF
+                    else -> TogglePhase.OFF
+                }
+            } catch (_: Exception) {
+                TogglePhase.OFF
+            }
+        }
+        val btEnabled = if (btAdapter != null) {
             try {
                 btAdapter.isEnabled
-            } catch (_: SecurityException) {
-                false
             } catch (_: Exception) {
                 false
             }
@@ -67,6 +70,20 @@ object ConnectivityController {
         }
 
         val wifiManager = getWifiManager(context)
+        val wifiPhase = if (wifiManager == null) {
+            TogglePhase.UNAVAILABLE
+        } else {
+            try {
+                when (wifiManager.wifiState) {
+                    WifiManager.WIFI_STATE_ENABLED -> TogglePhase.ON
+                    WifiManager.WIFI_STATE_ENABLING -> TogglePhase.TURNING_ON
+                    WifiManager.WIFI_STATE_DISABLING -> TogglePhase.TURNING_OFF
+                    else -> TogglePhase.OFF
+                }
+            } catch (_: Exception) {
+                TogglePhase.OFF
+            }
+        }
         val wifiEnabled = if (wifiManager != null) {
             try {
                 wifiManager.isWifiEnabled
@@ -80,65 +97,46 @@ object ConnectivityController {
         return ConnectivityStatus(
             isBluetoothAvailable = btAdapter != null,
             isBluetoothEnabled = btEnabled,
-            hasBluetoothPermission = hasBtPermission,
+            bluetoothPhase = btPhase,
             isWifiAvailable = wifiManager != null,
             isWifiEnabled = wifiEnabled,
+            wifiPhase = wifiPhase,
         )
     }
 
+    @Suppress("DEPRECATION", "MissingPermission")
     fun toggleBluetooth(context: Context): SystemToggleResult {
         val adapter = getBluetoothAdapter(context) ?: return SystemToggleResult.Unavailable
-        if (!hasBluetoothConnectPermission(context)) {
-            return SystemToggleResult.PermissionRequired
-        }
-
-        val targetEnabled = try {
-            !adapter.isEnabled
-        } catch (_: SecurityException) {
-            return SystemToggleResult.PermissionRequired
-        }
-
-        // Android 13+ (API 33) blocks direct enable()/disable() for third-party apps.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return SystemToggleResult.OpenPanelRequired
-        }
-
         return try {
-            @Suppress("DEPRECATION")
+            val targetEnabled = !adapter.isEnabled
             val ok = if (targetEnabled) adapter.enable() else adapter.disable()
             if (ok) {
-                SystemToggleResult.Success(targetEnabled)
+                SystemToggleResult.Success(requestedEnabled = targetEnabled)
             } else {
-                SystemToggleResult.OpenPanelRequired
+                SystemToggleResult.Failed
             }
         } catch (_: SecurityException) {
-            SystemToggleResult.PermissionRequired
-        } catch (e: Exception) {
-            SystemToggleResult.Error(e.localizedMessage ?: e.javaClass.simpleName)
+            SystemToggleResult.Failed
+        } catch (_: Exception) {
+            SystemToggleResult.Failed
         }
     }
 
+    @Suppress("DEPRECATION")
     fun toggleWifi(context: Context): SystemToggleResult {
         val wifiManager = getWifiManager(context) ?: return SystemToggleResult.Unavailable
-        val targetEnabled = try {
-            !wifiManager.isWifiEnabled
-        } catch (_: Exception) {
-            return SystemToggleResult.OpenPanelRequired
-        }
-
         return try {
-            @Suppress("DEPRECATION")
+            val targetEnabled = !wifiManager.isWifiEnabled
             val ok = wifiManager.setWifiEnabled(targetEnabled)
             if (ok) {
-                SystemToggleResult.Success(targetEnabled)
+                SystemToggleResult.Success(requestedEnabled = targetEnabled)
             } else {
-                // Expected on Android 10+ (API 29+) unless app holds privileged rights.
-                SystemToggleResult.OpenPanelRequired
+                SystemToggleResult.Failed
             }
         } catch (_: SecurityException) {
-            SystemToggleResult.OpenPanelRequired
+            SystemToggleResult.Failed
         } catch (_: Exception) {
-            SystemToggleResult.OpenPanelRequired
+            SystemToggleResult.Failed
         }
     }
 }

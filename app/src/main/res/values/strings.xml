@@ -16,10 +16,9 @@
     <string name="toggle_wifi_title">Wi-Fi</string>
     <string name="toggle_state_on">Activé</string>
     <string name="toggle_state_off">Désactivé</string>
-    <string name="toggle_state_permission">Permission</string>
+    <string name="toggle_state_turning_on">Activation…</string>
+    <string name="toggle_state_turning_off">Désactivation…</string>
     <string name="toggle_state_unavailable">Indisponible</string>
-    <string name="toggle_hint_bt_panel">Ouvre les réglages Bluetooth</string>
-    <string name="toggle_hint_wifi_panel">Ouvre le panneau Wi-Fi</string>
     <string name="toggle_bt_content_desc">Basculer le Bluetooth</string>
     <string name="toggle_wifi_content_desc">Basculer le Wi-Fi</string>
 
@@ -101,28 +100,20 @@
     <string name="car_toast_enabled">GPS activé (mode 3)</string>
     <string name="car_toast_disabled">GPS désactivé (mode 0)</string>
     <string name="car_toast_permission_missing">Permission WRITE_SECURE_SETTINGS manquante</string>
-    <string name="car_toast_bt_on">Bluetooth activé</string>
-    <string name="car_toast_bt_off">Bluetooth désactivé</string>
-    <string name="car_toast_bt_permission">Autorisez Bluetooth dans l\'app téléphone</string>
-    <string name="car_toast_bt_restricted">Basculement Bluetooth restreint par Android 13+</string>
     <string name="car_toast_bt_unavailable">Bluetooth indisponible</string>
-    <string name="car_toast_wifi_on">Wi-Fi activé</string>
-    <string name="car_toast_wifi_off">Wi-Fi désactivé</string>
-    <string name="car_toast_wifi_restricted">Utilisez le panneau Wi-Fi sur le téléphone</string>
     <string name="car_toast_wifi_unavailable">Wi-Fi indisponible</string>
 
     <string name="snackbar_command_copied">Commande ADB copiée.</string>
     <string name="snackbar_gps_enabled">Localisation activée (mode 3).</string>
     <string name="snackbar_gps_disabled">Localisation désactivée (mode 0).</string>
-    <string name="snackbar_bt_enabled">Bluetooth activé.</string>
-    <string name="snackbar_bt_disabled">Bluetooth désactivé.</string>
-    <string name="snackbar_bt_permission_denied">Permission Bluetooth refusée.</string>
+    <string name="snackbar_bt_enabling">Activation du Bluetooth…</string>
+    <string name="snackbar_bt_disabling">Désactivation du Bluetooth…</string>
+    <string name="snackbar_bt_failed">Impossible de basculer le Bluetooth.</string>
     <string name="snackbar_bt_unavailable">Bluetooth indisponible sur cet appareil.</string>
-    <string name="snackbar_bt_settings_fallback">Réglages Bluetooth ouverts (restriction Android 13+).</string>
-    <string name="snackbar_wifi_enabled">Wi-Fi activé.</string>
-    <string name="snackbar_wifi_disabled">Wi-Fi désactivé.</string>
+    <string name="snackbar_wifi_enabling">Activation du Wi-Fi…</string>
+    <string name="snackbar_wifi_disabling">Désactivation du Wi-Fi…</string>
+    <string name="snackbar_wifi_failed">Impossible de basculer le Wi-Fi.</string>
     <string name="snackbar_wifi_unavailable">Wi-Fi indisponible sur cet appareil.</string>
-    <string name="snackbar_wifi_panel_fallback">Panneau Wi-Fi ouvert (restriction Android 10+).</string>
     <string name="snackbar_permission_granted">Permission WRITE_SECURE_SETTINGS accordée.</string>
     <string name="snackbar_permission_still_missing">Permission toujours manquante. Exécutez la commande ADB.</string>
     <string name="snackbar_toggle_failed">Échec de la modification : %1$s</string>

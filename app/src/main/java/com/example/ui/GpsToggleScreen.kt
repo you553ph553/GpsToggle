@@ -1,8 +1,6 @@
 package com.example.ui
 
-import android.Manifest
 import android.app.StatusBarManager
-import android.bluetooth.BluetoothAdapter
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
@@ -13,8 +11,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
@@ -105,17 +101,6 @@ fun GpsToggleScreen(
         selectedTab = HomeTab.TOGGLES
     }
 
-    val btPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        viewModel.refreshStatus()
-        if (granted) {
-            viewModel.onBluetoothClicked()
-        } else {
-            viewModel.emitMessage(R.string.snackbar_bt_permission_denied)
-        }
-    }
-
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -140,24 +125,6 @@ fun GpsToggleScreen(
                         message = message,
                         duration = SnackbarDuration.Short,
                     )
-                }
-
-                GpsUiEvent.RequestBluetoothPermission -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        btPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                    }
-                }
-
-                is GpsUiEvent.OpenBluetoothSettings -> {
-                    openBluetoothPanel(context, event.requestEnable) { msgRes ->
-                        viewModel.emitMessage(msgRes)
-                    }
-                }
-
-                GpsUiEvent.OpenWifiPanel -> {
-                    openWifiPanel(context) { msgRes ->
-                        viewModel.emitMessage(msgRes)
-                    }
                 }
             }
         }
@@ -536,53 +503,6 @@ private fun PixelFooter(
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.56f),
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-private fun openBluetoothPanel(
-    context: Context,
-    requestEnable: Boolean,
-    onMessage: (Int) -> Unit,
-) {
-    try {
-        if (requestEnable) {
-            context.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
-            onMessage(R.string.snackbar_bt_settings_fallback)
-        } else {
-            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-            onMessage(R.string.snackbar_bt_settings_fallback)
-        }
-    } catch (_: SecurityException) {
-        try {
-            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-            onMessage(R.string.snackbar_bt_settings_fallback)
-        } catch (_: Exception) {
-            onMessage(R.string.snackbar_settings_unavailable)
-        }
-    } catch (_: Exception) {
-        try {
-            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-            onMessage(R.string.snackbar_bt_settings_fallback)
-        } catch (_: Exception) {
-            onMessage(R.string.snackbar_settings_unavailable)
-        }
-    }
-}
-
-private fun openWifiPanel(
-    context: Context,
-    onMessage: (Int) -> Unit,
-) {
-    try {
-        context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
-        onMessage(R.string.snackbar_wifi_panel_fallback)
-    } catch (_: Exception) {
-        try {
-            context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-            onMessage(R.string.snackbar_wifi_panel_fallback)
-        } catch (_: Exception) {
-            onMessage(R.string.snackbar_settings_unavailable)
-        }
     }
 }
 

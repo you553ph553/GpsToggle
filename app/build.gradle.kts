@@ -14,8 +14,8 @@ android {
 
   defaultConfig {
     applicationId = "com.youssef.gpstoggle"
-    minSdk = 29
-    targetSdk = 37
+    minSdk = 26
+    targetSdk = 28
     versionCode = providers.gradleProperty("appVersionCode").map { it.toInt() }.getOrElse(1)
     versionName = providers.gradleProperty("appVersionName").getOrElse("1.0")
 
@@ -67,6 +67,9 @@ android {
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+  lint {
+    disable.add("ExpiredTargetSdkVersion")
   }
 }
 

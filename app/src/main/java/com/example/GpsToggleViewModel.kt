@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -37,9 +38,6 @@ data class GpsUiState(
 
 sealed interface GpsUiEvent {
     data class ShowMessage(val textResId: Int, val formatArg: String? = null) : GpsUiEvent
-    data object RequestBluetoothPermission : GpsUiEvent
-    data class OpenBluetoothSettings(val requestEnable: Boolean) : GpsUiEvent
-    data object OpenWifiPanel : GpsUiEvent
 }
 
 class GpsToggleViewModel(application: Application) : AndroidViewModel(application) {
@@ -128,64 +126,61 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun onBluetoothClicked() {
-        val current = ConnectivityController.readStatus(appContext)
-        val wantEnable = !current.isBluetoothEnabled
+        val result = ConnectivityController.toggleBluetooth(appContext)
+        refreshStatus()
 
-        when (val result = ConnectivityController.toggleBluetooth(appContext)) {
+        when (result) {
             is SystemToggleResult.Success -> {
-                refreshStatus()
-                val res = if (result.enabled) {
-                    R.string.snackbar_bt_enabled
+                scheduleRealStateSync()
+                val res = if (result.requestedEnabled) {
+                    R.string.snackbar_bt_enabling
                 } else {
-                    R.string.snackbar_bt_disabled
+                    R.string.snackbar_bt_disabling
                 }
                 _events.tryEmit(GpsUiEvent.ShowMessage(res))
             }
 
-            SystemToggleResult.PermissionRequired -> {
-                _events.tryEmit(GpsUiEvent.RequestBluetoothPermission)
-            }
-
-            SystemToggleResult.OpenPanelRequired -> {
-                _events.tryEmit(GpsUiEvent.OpenBluetoothSettings(requestEnable = wantEnable))
+            SystemToggleResult.Failed -> {
+                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_bt_failed))
             }
 
             SystemToggleResult.Unavailable -> {
                 _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_bt_unavailable))
             }
-
-            is SystemToggleResult.Error -> {
-                _events.tryEmit(
-                    GpsUiEvent.ShowMessage(R.string.snackbar_toggle_failed, result.message)
-                )
-            }
         }
     }
 
     fun onWifiClicked() {
-        when (val result = ConnectivityController.toggleWifi(appContext)) {
+        val result = ConnectivityController.toggleWifi(appContext)
+        refreshStatus()
+
+        when (result) {
             is SystemToggleResult.Success -> {
-                refreshStatus()
-                val res = if (result.enabled) {
-                    R.string.snackbar_wifi_enabled
+                scheduleRealStateSync()
+                val res = if (result.requestedEnabled) {
+                    R.string.snackbar_wifi_enabling
                 } else {
-                    R.string.snackbar_wifi_disabled
+                    R.string.snackbar_wifi_disabling
                 }
                 _events.tryEmit(GpsUiEvent.ShowMessage(res))
             }
 
-            SystemToggleResult.OpenPanelRequired,
-            SystemToggleResult.PermissionRequired -> {
-                _events.tryEmit(GpsUiEvent.OpenWifiPanel)
+            SystemToggleResult.Failed -> {
+                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_wifi_failed))
             }
 
             SystemToggleResult.Unavailable -> {
                 _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_wifi_unavailable))
             }
+        }
+    }
 
-            is SystemToggleResult.Error -> {
-                _events.tryEmit(GpsUiEvent.OpenWifiPanel)
-            }
+    private fun scheduleRealStateSync() {
+        viewModelScope.launch {
+            delay(650)
+            refreshStatus()
+            delay(1200)
+            refreshStatus()
         }
     }
 

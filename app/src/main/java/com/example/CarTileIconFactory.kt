@@ -20,8 +20,8 @@ import androidx.core.graphics.drawable.IconCompat
  */
 object CarTileIconFactory {
 
-    private const val TILE_SIZE_PX = 192
-    private const val ICON_SIZE_PX = 86
+    private const val TILE_SIZE_PX = 256
+    private const val ICON_SIZE_PX = 112
 
     fun createTileIcon(
         context: Context,
@@ -41,8 +41,8 @@ object CarTileIconFactory {
         val canvas = Canvas(bitmap)
 
         // Material 3 Expressive morph: rounded squircle when active, soft circle when inactive.
-        val cornerRadius = if (isActive) 54f else TILE_SIZE_PX / 2f
-        val pad = 8f
+        val cornerRadius = if (isActive) 72f else TILE_SIZE_PX / 2f
+        val pad = 10f
         val rect = RectF(pad, pad, TILE_SIZE_PX - pad, TILE_SIZE_PX - pad)
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

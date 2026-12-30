@@ -14,12 +14,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
@@ -51,7 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ConnectivityStatus
 import com.example.R
-import com.example.ui.theme.LocalPixelColors
+import com.example.TogglePhase
 
 @Composable
 fun ConnectivityTogglesRow(
@@ -60,17 +57,20 @@ fun ConnectivityTogglesRow(
     onWifiClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val btSubtitle = when {
-        !connectivity.isBluetoothAvailable -> stringResource(R.string.toggle_state_unavailable)
-        !connectivity.hasBluetoothPermission -> stringResource(R.string.toggle_state_permission)
-        connectivity.isBluetoothEnabled -> stringResource(R.string.toggle_state_on)
-        else -> stringResource(R.string.toggle_state_off)
+    val btSubtitle = when (connectivity.bluetoothPhase) {
+        TogglePhase.ON -> stringResource(R.string.toggle_state_on)
+        TogglePhase.OFF -> stringResource(R.string.toggle_state_off)
+        TogglePhase.TURNING_ON -> stringResource(R.string.toggle_state_turning_on)
+        TogglePhase.TURNING_OFF -> stringResource(R.string.toggle_state_turning_off)
+        TogglePhase.UNAVAILABLE -> stringResource(R.string.toggle_state_unavailable)
     }
 
-    val wifiSubtitle = when {
-        !connectivity.isWifiAvailable -> stringResource(R.string.toggle_state_unavailable)
-        connectivity.isWifiEnabled -> stringResource(R.string.toggle_state_on)
-        else -> stringResource(R.string.toggle_state_off)
+    val wifiSubtitle = when (connectivity.wifiPhase) {
+        TogglePhase.ON -> stringResource(R.string.toggle_state_on)
+        TogglePhase.OFF -> stringResource(R.string.toggle_state_off)
+        TogglePhase.TURNING_ON -> stringResource(R.string.toggle_state_turning_on)
+        TogglePhase.TURNING_OFF -> stringResource(R.string.toggle_state_turning_off)
+        TogglePhase.UNAVAILABLE -> stringResource(R.string.toggle_state_unavailable)
     }
 
     Column(
@@ -91,13 +91,12 @@ fun ConnectivityTogglesRow(
             PixelQuickToggleTile(
                 title = stringResource(R.string.toggle_bluetooth_title),
                 subtitle = btSubtitle,
-                icon = if (connectivity.isBluetoothEnabled) {
+                icon = if (connectivity.isBluetoothEnabled || connectivity.bluetoothPhase == TogglePhase.TURNING_ON) {
                     Icons.Rounded.Bluetooth
                 } else {
                     Icons.Rounded.BluetoothDisabled
                 },
-                isActive = connectivity.isBluetoothEnabled,
-                isWarning = connectivity.isBluetoothAvailable && !connectivity.hasBluetoothPermission,
+                isActive = connectivity.isBluetoothEnabled || connectivity.bluetoothPhase == TogglePhase.TURNING_ON,
                 contentDesc = stringResource(R.string.toggle_bt_content_desc),
                 testTag = "bluetooth_toggle_button",
                 onClick = onBluetoothClick,
@@ -107,13 +106,12 @@ fun ConnectivityTogglesRow(
             PixelQuickToggleTile(
                 title = stringResource(R.string.toggle_wifi_title),
                 subtitle = wifiSubtitle,
-                icon = if (connectivity.isWifiEnabled) {
+                icon = if (connectivity.isWifiEnabled || connectivity.wifiPhase == TogglePhase.TURNING_ON) {
                     Icons.Rounded.Wifi
                 } else {
                     Icons.Rounded.WifiOff
                 },
-                isActive = connectivity.isWifiEnabled,
-                isWarning = false,
+                isActive = connectivity.isWifiEnabled || connectivity.wifiPhase == TogglePhase.TURNING_ON,
                 contentDesc = stringResource(R.string.toggle_wifi_content_desc),
                 testTag = "wifi_toggle_button",
                 onClick = onWifiClick,
@@ -129,13 +127,11 @@ private fun PixelQuickToggleTile(
     subtitle: String,
     icon: ImageVector,
     isActive: Boolean,
-    isWarning: Boolean,
     contentDesc: String,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pixelColors = LocalPixelColors.current
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -150,39 +146,39 @@ private fun PixelQuickToggleTile(
     )
 
     val containerColor by animateColorAsState(
-        targetValue = when {
-            isWarning -> pixelColors.warningContainer
-            isActive -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        targetValue = if (isActive) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = tween(220),
         label = "quick_tile_bg",
     )
 
     val iconBg by animateColorAsState(
-        targetValue = when {
-            isWarning -> pixelColors.warningAccent.copy(alpha = 0.2f)
-            isActive -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.surfaceContainerLowest
+        targetValue = if (isActive) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
         },
         animationSpec = tween(220),
         label = "quick_tile_icon_bg",
     )
 
     val iconTint by animateColorAsState(
-        targetValue = when {
-            isWarning -> pixelColors.warningAccent
-            isActive -> MaterialTheme.colorScheme.onPrimary
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        targetValue = if (isActive) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = tween(220),
         label = "quick_tile_icon_fg",
     )
 
-    val textColor = when {
-        isWarning -> pixelColors.onWarningContainer
-        isActive -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.onSurface
+    val textColor = if (isActive) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
     }
 
     val iconCorner by animateDpAsState(
