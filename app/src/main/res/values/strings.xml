@@ -19,6 +19,10 @@
     <string name="toggle_state_turning_on">Activation…</string>
     <string name="toggle_state_turning_off">Désactivation…</string>
     <string name="toggle_state_unavailable">Indisponible</string>
+    <string name="badge_on">ON</string>
+    <string name="badge_off">OFF</string>
+    <string name="badge_adb">ADB</string>
+    <string name="badge_turning">…</string>
     <string name="toggle_bt_content_desc">Basculer le Bluetooth</string>
     <string name="toggle_wifi_content_desc">Basculer le Wi-Fi</string>
 
@@ -53,6 +57,18 @@
     <string name="action_save">Enregistrer</string>
 
     <string name="section_connectivity">Connectivité</string>
+    <string name="section_appearance">Apparence et affichage</string>
+    <string name="appearance_wallpaper_title">Image de fond</string>
+    <string name="appearance_wallpaper_desc_set">Image enregistrée dans l\'app avec voile de lisibilité</string>
+    <string name="appearance_wallpaper_desc_empty">Appliquée en direct sur le téléphone et Android Auto</string>
+    <string name="action_choose_wallpaper">Choisir une image</string>
+    <string name="action_remove_wallpaper">Supprimer</string>
+    <string name="appearance_zoom_title">Taille des tuiles</string>
+    <string name="appearance_zoom_value">%1$d %%</string>
+    <string name="appearance_zoom_hint" formatted="false">Synchronisé en direct avec Android Auto (80 % à 150 %)</string>
+    <string name="snackbar_wallpaper_saved">Image de fond appliquée sur le téléphone et Android Auto.</string>
+    <string name="snackbar_wallpaper_failed">Impossible de charger cette image.</string>
+    <string name="snackbar_wallpaper_removed">Image de fond supprimée.</string>
     <string name="section_shortcuts">Raccourcis et système</string>
     <string name="menu_tile_title">Tuile de réglages rapides</string>
     <string name="menu_tile_desc_modern">Ajouter au panneau des réglages rapides Pixel</string>
@@ -60,9 +76,9 @@
     <string name="action_add_tile">Ajouter</string>
 
     <string name="menu_auto_title">Android Auto</string>
-    <string name="menu_auto_desc">Grille GPS, Bluetooth et Wi-Fi · Couleurs Material You</string>
+    <string name="menu_auto_desc">Surface Navigation · 3 grandes tuiles Expressive</string>
     <string name="auto_sheet_title">Afficher dans Android Auto</string>
-    <string name="auto_sheet_status">Grille Material You prête</string>
+    <string name="auto_sheet_status">Surface Material 3 Expressive prête</string>
     <string name="auto_sheet_step_1">1. Ouvrez l\'application Android Auto dans les paramètres de votre téléphone.</string>
     <string name="auto_sheet_step_2">2. Appuyez plusieurs fois sur « Version » pour activer les paramètres développeur.</string>
     <string name="auto_sheet_step_3">3. Dans le menu ⋮ → Paramètres développeur, cochez « Sources inconnues » (nécessaire pour un APK installé hors Play Store).</string>

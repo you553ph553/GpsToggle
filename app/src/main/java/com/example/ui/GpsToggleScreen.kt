@@ -11,6 +11,9 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
@@ -61,11 +64,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -92,6 +96,7 @@ fun GpsToggleScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val wallpaperBitmap = rememberWallpaperBitmap(uiState.appearance)
 
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.TOGGLES) }
     var showAutoSheet by remember { mutableStateOf(false) }
@@ -99,6 +104,15 @@ fun GpsToggleScreen(
 
     BackHandler(enabled = selectedTab != HomeTab.TOGGLES) {
         selectedTab = HomeTab.TOGGLES
+    }
+
+    // Zero-permission Android Photo Picker (Play policy compliant).
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.onWallpaperPicked(uri)
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -185,147 +199,167 @@ fun GpsToggleScreen(
         }
     }
 
+    val launchPhotoPicker: () -> Unit = {
+        photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
     val canRequestAddTile = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val useNavigationRail = maxWidth >= 680.dp
-        val heroButtonSize = if (useNavigationRail) 216.dp else (maxWidth * 0.48f).coerceIn(176.dp, 212.dp)
+    Box(modifier = modifier.fillMaxSize()) {
+        // Shared custom wallpaper + readability veil behind the whole app when on Toggles tab.
+        WallpaperBackdrop(
+            wallpaperBitmap = if (selectedTab == HomeTab.TOGGLES) wallpaperBitmap else null,
+        )
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = {
-                SnackbarHost(hostState = snackbarHostState) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        shape = MaterialTheme.shapes.medium,
-                        containerColor = MaterialTheme.colorScheme.inverseSurface,
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    )
-                }
-            },
-            bottomBar = {
-                if (!useNavigationRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        windowInsets = WindowInsets.navigationBars,
-                    ) {
-                        NavigationBarItem(
-                            selected = selectedTab == HomeTab.TOGGLES,
-                            onClick = { selectedTab = HomeTab.TOGGLES },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selectedTab == HomeTab.TOGGLES) {
-                                        Icons.Rounded.Tune
-                                    } else {
-                                        Icons.Outlined.Tune
-                                    },
-                                    contentDescription = stringResource(R.string.tab_toggles),
-                                )
-                            },
-                            label = { Text(stringResource(R.string.tab_toggles)) },
-                            modifier = Modifier.testTag("nav_tab_toggles"),
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == HomeTab.SETTINGS,
-                            onClick = { selectedTab = HomeTab.SETTINGS },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selectedTab == HomeTab.SETTINGS) {
-                                        Icons.Rounded.Settings
-                                    } else {
-                                        Icons.Outlined.Settings
-                                    },
-                                    contentDescription = stringResource(R.string.tab_settings),
-                                )
-                            },
-                            label = { Text(stringResource(R.string.tab_settings)) },
-                            modifier = Modifier.testTag("nav_tab_settings"),
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavigationRail = maxWidth >= 680.dp
+
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = {
+                    SnackbarHost(hostState = snackbarHostState) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            shape = MaterialTheme.shapes.medium,
+                            containerColor = MaterialTheme.colorScheme.inverseSurface,
+                            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                         )
                     }
-                }
-            },
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                if (useNavigationRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxHeight(),
-                    ) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        NavigationRailItem(
-                            selected = selectedTab == HomeTab.TOGGLES,
-                            onClick = { selectedTab = HomeTab.TOGGLES },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selectedTab == HomeTab.TOGGLES) {
-                                        Icons.Rounded.Tune
-                                    } else {
-                                        Icons.Outlined.Tune
-                                    },
-                                    contentDescription = stringResource(R.string.tab_toggles),
-                                )
-                            },
-                            label = { Text(stringResource(R.string.tab_toggles)) },
-                            modifier = Modifier.testTag("nav_tab_toggles"),
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        NavigationRailItem(
-                            selected = selectedTab == HomeTab.SETTINGS,
-                            onClick = { selectedTab = HomeTab.SETTINGS },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selectedTab == HomeTab.SETTINGS) {
-                                        Icons.Rounded.Settings
-                                    } else {
-                                        Icons.Outlined.Settings
-                                    },
-                                    contentDescription = stringResource(R.string.tab_settings),
-                                )
-                            },
-                            label = { Text(stringResource(R.string.tab_settings)) },
-                            modifier = Modifier.testTag("nav_tab_settings"),
-                        )
+                },
+                bottomBar = {
+                    if (!useNavigationRail) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(
+                                alpha = if (selectedTab == HomeTab.TOGGLES && wallpaperBitmap != null) 0.92f else 1f
+                            ),
+                            windowInsets = WindowInsets.navigationBars,
+                        ) {
+                            NavigationBarItem(
+                                selected = selectedTab == HomeTab.TOGGLES,
+                                onClick = { selectedTab = HomeTab.TOGGLES },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selectedTab == HomeTab.TOGGLES) {
+                                            Icons.Rounded.Tune
+                                        } else {
+                                            Icons.Outlined.Tune
+                                        },
+                                        contentDescription = stringResource(R.string.tab_toggles),
+                                    )
+                                },
+                                label = { Text(stringResource(R.string.tab_toggles)) },
+                                modifier = Modifier.testTag("nav_tab_toggles"),
+                            )
+                            NavigationBarItem(
+                                selected = selectedTab == HomeTab.SETTINGS,
+                                onClick = { selectedTab = HomeTab.SETTINGS },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selectedTab == HomeTab.SETTINGS) {
+                                            Icons.Rounded.Settings
+                                        } else {
+                                            Icons.Outlined.Settings
+                                        },
+                                        contentDescription = stringResource(R.string.tab_settings),
+                                    )
+                                },
+                                label = { Text(stringResource(R.string.tab_settings)) },
+                                modifier = Modifier.testTag("nav_tab_settings"),
+                            )
+                        }
                     }
-                }
-
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.TopCenter,
+                },
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
                 ) {
-                    Crossfade(
-                        targetState = selectedTab,
-                        label = "home_tab_transition",
-                    ) { tab ->
-                        when (tab) {
-                            HomeTab.TOGGLES -> TogglesTabContent(
-                                uiState = uiState,
-                                heroButtonSize = heroButtonSize,
-                                onRefreshClick = { viewModel.refreshStatus(notifyPermissionCheck = true) },
-                                onGpsToggleClick = viewModel::onToggleClicked,
-                                onBluetoothClick = viewModel::onBluetoothClicked,
-                                onWifiClick = viewModel::onWifiClicked,
-                                onOpenRelease = openReleaseUrl,
+                    if (useNavigationRail) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(
+                                alpha = if (selectedTab == HomeTab.TOGGLES && wallpaperBitmap != null) 0.92f else 1f
+                            ),
+                            modifier = Modifier.fillMaxHeight(),
+                        ) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            NavigationRailItem(
+                                selected = selectedTab == HomeTab.TOGGLES,
+                                onClick = { selectedTab = HomeTab.TOGGLES },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selectedTab == HomeTab.TOGGLES) {
+                                            Icons.Rounded.Tune
+                                        } else {
+                                            Icons.Outlined.Tune
+                                        },
+                                        contentDescription = stringResource(R.string.tab_toggles),
+                                    )
+                                },
+                                label = { Text(stringResource(R.string.tab_toggles)) },
+                                modifier = Modifier.testTag("nav_tab_toggles"),
                             )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            NavigationRailItem(
+                                selected = selectedTab == HomeTab.SETTINGS,
+                                onClick = { selectedTab = HomeTab.SETTINGS },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selectedTab == HomeTab.SETTINGS) {
+                                            Icons.Rounded.Settings
+                                        } else {
+                                            Icons.Outlined.Settings
+                                        },
+                                        contentDescription = stringResource(R.string.tab_settings),
+                                    )
+                                },
+                                label = { Text(stringResource(R.string.tab_settings)) },
+                                modifier = Modifier.testTag("nav_tab_settings"),
+                            )
+                        }
+                    }
 
-                            HomeTab.SETTINGS -> SettingsTabContent(
-                                uiState = uiState,
-                                canRequestAddTile = canRequestAddTile,
-                                onRefreshClick = { viewModel.refreshStatus(notifyPermissionCheck = true) },
-                                onCopyCommand = copyCommand,
-                                onRecheckPermission = { viewModel.refreshStatus(notifyPermissionCheck = true) },
-                                onToggleCommandVisibility = viewModel::toggleCommandVisibilityWhenGranted,
-                                onAddTileClick = requestAddTile,
-                                onAndroidAutoClick = { showAutoSheet = true },
-                                onOpenLocationSettingsClick = openLocationSettings,
-                                onUpdatesClick = { showUpdatesSheet = true },
-                                onOpenRelease = openReleaseUrl,
-                            )
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Crossfade(
+                            targetState = selectedTab,
+                            label = "home_tab_transition",
+                        ) { tab ->
+                            when (tab) {
+                                HomeTab.TOGGLES -> TogglesTabContent(
+                                    uiState = uiState,
+                                    hasWallpaper = wallpaperBitmap != null,
+                                    onRefreshClick = { viewModel.refreshStatus(notifyPermissionCheck = true) },
+                                    onGpsClick = viewModel::onToggleClicked,
+                                    onWifiClick = viewModel::onWifiClicked,
+                                    onBluetoothClick = viewModel::onBluetoothClicked,
+                                    onOpenRelease = openReleaseUrl,
+                                )
+
+                                HomeTab.SETTINGS -> SettingsTabContent(
+                                    uiState = uiState,
+                                    wallpaperBitmap = wallpaperBitmap,
+                                    canRequestAddTile = canRequestAddTile,
+                                    onRefreshClick = { viewModel.refreshStatus(notifyPermissionCheck = true) },
+                                    onChooseWallpaper = launchPhotoPicker,
+                                    onRemoveWallpaper = viewModel::onRemoveWallpaper,
+                                    onZoomChange = viewModel::onTileZoomChanged,
+                                    onCopyCommand = copyCommand,
+                                    onRecheckPermission = { viewModel.refreshStatus(notifyPermissionCheck = true) },
+                                    onToggleCommandVisibility = viewModel::toggleCommandVisibilityWhenGranted,
+                                    onAddTileClick = requestAddTile,
+                                    onAndroidAutoClick = { showAutoSheet = true },
+                                    onOpenLocationSettingsClick = openLocationSettings,
+                                    onUpdatesClick = { showUpdatesSheet = true },
+                                    onOpenRelease = openReleaseUrl,
+                                )
+                            }
                         }
                     }
                 }
@@ -362,11 +396,11 @@ fun GpsToggleScreen(
 @Composable
 private fun TogglesTabContent(
     uiState: GpsUiState,
-    heroButtonSize: Dp,
+    hasWallpaper: Boolean,
     onRefreshClick: () -> Unit,
-    onGpsToggleClick: () -> Unit,
-    onBluetoothClick: () -> Unit,
+    onGpsClick: () -> Unit,
     onWifiClick: () -> Unit,
+    onBluetoothClick: () -> Unit,
     onOpenRelease: (String) -> Unit,
 ) {
     Column(
@@ -396,16 +430,13 @@ private fun TogglesTabContent(
             }
         }
 
-        PixelHeroToggleCard(
+        ExpressiveTogglesGrid(
             uiState = uiState,
-            buttonDiameter = heroButtonSize,
-            onToggleClicked = onGpsToggleClick,
-        )
-
-        ConnectivityTogglesRow(
-            connectivity = uiState.connectivity,
-            onBluetoothClick = onBluetoothClick,
+            hasWallpaper = hasWallpaper,
+            zoom = uiState.appearance.tileZoom,
+            onGpsClick = onGpsClick,
             onWifiClick = onWifiClick,
+            onBluetoothClick = onBluetoothClick,
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -415,8 +446,12 @@ private fun TogglesTabContent(
 @Composable
 private fun SettingsTabContent(
     uiState: GpsUiState,
+    wallpaperBitmap: ImageBitmap?,
     canRequestAddTile: Boolean,
     onRefreshClick: () -> Unit,
+    onChooseWallpaper: () -> Unit,
+    onRemoveWallpaper: () -> Unit,
+    onZoomChange: (Float) -> Unit,
     onCopyCommand: () -> Unit,
     onRecheckPermission: () -> Unit,
     onToggleCommandVisibility: () -> Unit,
@@ -452,6 +487,14 @@ private fun SettingsTabContent(
                 )
             }
         }
+
+        AppearanceSettingsCard(
+            appearance = uiState.appearance,
+            wallpaperBitmap = wallpaperBitmap,
+            onChooseWallpaper = onChooseWallpaper,
+            onRemoveWallpaper = onRemoveWallpaper,
+            onZoomChange = onZoomChange,
+        )
 
         PixelAdbCard(
             hasPermission = uiState.hasWriteSecureSettings,

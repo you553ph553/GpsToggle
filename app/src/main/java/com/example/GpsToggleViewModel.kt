@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
 import android.location.LocationManager
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -31,6 +33,7 @@ data class GpsUiState(
     val adbCommand: String = "",
     val showCommandWhenGranted: Boolean = false,
     val connectivity: ConnectivityStatus = ConnectivityStatus(),
+    val appearance: AppearanceSettings = AppearanceSettings(),
     val appVersionName: String = BuildConfig.VERSION_NAME,
     val githubRepo: String = "",
     val updateState: UpdateCheckResult = UpdateCheckResult.Idle,
@@ -67,8 +70,34 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         registerSystemObservers()
+        observeAppearanceSettings()
         // Silent background check on startup (shows nothing if up to date, offline, or unconfigured).
         checkForUpdates(silent = true)
+    }
+
+    private fun observeAppearanceSettings() {
+        viewModelScope.launch {
+            AppearancePreferences.settingsFlow(appContext).collectLatest { settings ->
+                _uiState.update { it.copy(appearance = settings) }
+            }
+        }
+    }
+
+    fun onWallpaperPicked(uri: Uri) {
+        viewModelScope.launch {
+            val saved = AppearancePreferences.saveWallpaperFromUri(appContext, uri)
+            val msgRes = if (saved) R.string.snackbar_wallpaper_saved else R.string.snackbar_wallpaper_failed
+            _events.tryEmit(GpsUiEvent.ShowMessage(msgRes))
+        }
+    }
+
+    fun onRemoveWallpaper() {
+        AppearancePreferences.clearWallpaper(appContext)
+        _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_wallpaper_removed))
+    }
+
+    fun onTileZoomChanged(zoom: Float) {
+        AppearancePreferences.setTileZoom(appContext, zoom)
     }
 
     fun refreshStatus(notifyPermissionCheck: Boolean = false) {
@@ -261,6 +290,7 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
             packageName = status.packageName,
             adbCommand = status.adbCommand,
             connectivity = ConnectivityController.readStatus(appContext),
+            appearance = AppearancePreferences.getCurrentSettings(appContext),
             appVersionName = BuildConfig.VERSION_NAME,
             githubRepo = UpdateChecker.getSavedRepo(appContext),
         )

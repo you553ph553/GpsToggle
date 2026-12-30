@@ -9,7 +9,7 @@ import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,18 +73,23 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
-    fun `android auto car app service and metadata are registered`() {
+    fun `android auto navigation service, api level 5, and surface permissions are registered`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val pm = app.packageManager
         val appInfo = pm.getApplicationInfo(app.packageName, PackageManager.GET_META_DATA)
         assertTrue((appInfo.metaData?.getInt("com.google.android.gms.car.application", 0) ?: 0) != 0)
-        assertEquals(1, appInfo.metaData?.getInt("androidx.car.app.minCarApiLevel"))
+        assertEquals(5, appInfo.metaData?.getInt("androidx.car.app.minCarApiLevel"))
 
         val carIntent = Intent("androidx.car.app.CarAppService")
             .setPackage(app.packageName)
-            .addCategory("androidx.car.app.category.IOT")
+            .addCategory("androidx.car.app.category.NAVIGATION")
         val services = pm.queryIntentServices(carIntent, 0)
-        assertTrue("Expected GpsCarAppService to resolve for Android Auto", services.isNotEmpty())
+        assertTrue("Expected GpsCarAppService to resolve for NAVIGATION category", services.isNotEmpty())
+
+        val pkgInfo = pm.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
+        val perms = pkgInfo.requestedPermissions?.toSet().orEmpty()
+        assertTrue(perms.contains("androidx.car.app.NAVIGATION_TEMPLATES"))
+        assertTrue(perms.contains("androidx.car.app.ACCESS_SURFACE"))
     }
 
     @Test
@@ -118,29 +123,35 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
-    fun `car tile icon factory creates Material You bitmaps cleanly`() {
+    fun `appearance preferences clamp zoom between 80 and 150 percent and clear wallpaper`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val iconOnDark = CarTileIconFactory.createTileIcon(
-            context = app,
-            iconRes = R.drawable.ic_gps_tile_on,
-            isActive = true,
-            isDarkMode = true,
-        )
-        val iconOffLight = CarTileIconFactory.createTileIcon(
-            context = app,
-            iconRes = R.drawable.ic_wifi_off,
-            isActive = false,
-            isDarkMode = false,
-        )
-        val iconBtWarn = CarTileIconFactory.createTileIcon(
-            context = app,
-            iconRes = R.drawable.ic_bt_off,
-            isActive = false,
-            isDarkMode = true,
-            isWarning = true,
-        )
-        assertNotNull(iconOnDark.icon)
-        assertNotNull(iconOffLight.icon)
-        assertNotNull(iconBtWarn.icon)
+        AppearancePreferences.setTileZoom(app, 0.5f)
+        assertEquals(0.8f, AppearancePreferences.getCurrentSettings(app).tileZoom, 0.001f)
+
+        AppearancePreferences.setTileZoom(app, 1.35f)
+        assertEquals(1.35f, AppearancePreferences.getCurrentSettings(app).tileZoom, 0.001f)
+
+        AppearancePreferences.setTileZoom(app, 2.0f)
+        assertEquals(1.5f, AppearancePreferences.getCurrentSettings(app).tileZoom, 0.001f)
+
+        AppearancePreferences.setTileZoom(app, AppearancePreferences.DEFAULT_ZOOM)
+        assertEquals(1.0f, AppearancePreferences.getCurrentSettings(app).tileZoom, 0.001f)
+
+        val wallpaperFile = AppearancePreferences.wallpaperFile(app)
+        wallpaperFile.writeBytes(byteArrayOf(1, 2, 3))
+        AppearancePreferences.clearWallpaper(app)
+        assertFalse(wallpaperFile.exists())
+        assertNull(AppearancePreferences.getCurrentSettings(app).wallpaperPath)
+    }
+
+    @Test
+    fun `expressive palette resolves distinct light and dark colors`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val dark = ExpressivePalette.resolve(app, isDarkMode = true)
+        val light = ExpressivePalette.resolve(app, isDarkMode = false)
+
+        assertTrue(dark.background != light.background)
+        assertTrue(dark.surfaceTileOff != light.surfaceTileOff)
+        assertTrue(dark.wallpaperScrim != light.wallpaperScrim)
     }
 }
