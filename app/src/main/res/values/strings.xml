@@ -1,0 +1,62 @@
+<resources>
+    <string name="app_name">GPS Toggle</string>
+    <string name="tile_label">GPS Toggle</string>
+    <string name="tile_subtitle_on">Activé</string>
+    <string name="tile_subtitle_off">Désactivé</string>
+    <string name="tile_subtitle_permission_missing">Permission ADB</string>
+    <string name="tile_state_description_on">Localisation activée</string>
+    <string name="tile_state_description_off">Localisation désactivée</string>
+    <string name="tile_state_description_missing">Permission WRITE_SECURE_SETTINGS requise</string>
+
+    <string name="status_location_on">Localisation activée</string>
+    <string name="status_location_off">Localisation désactivée</string>
+    <string name="status_subtitle_on">Les applications peuvent accéder au GPS et aux services de localisation.</string>
+    <string name="status_subtitle_off">Le mode de localisation système est coupé (économie d\'énergie et confidentialité).</string>
+    <string name="status_mode_value">LOCATION_MODE = %1$d</string>
+
+    <string name="toggle_on">ON</string>
+    <string name="toggle_off">OFF</string>
+    <string name="toggle_action_turn_off">Appuyez pour désactiver</string>
+    <string name="toggle_action_turn_on">Appuyez pour activer</string>
+    <string name="toggle_action_needs_permission">Permission ADB requise</string>
+    <string name="toggle_content_desc_on">Localisation activée. Appuyer pour désactiver la localisation.</string>
+    <string name="toggle_content_desc_off">Localisation désactivée. Appuyer pour activer la localisation.</string>
+    <string name="toggle_content_desc_locked">Permission WRITE_SECURE_SETTINGS manquante. Appuyer pour afficher la commande ADB.</string>
+
+    <string name="permission_badge_ok">ADB OK</string>
+    <string name="permission_badge_missing">ADB requis</string>
+    <string name="permission_card_title_missing">Permission WRITE_SECURE_SETTINGS manquante</string>
+    <string name="permission_card_desc_missing">Android exige cette permission pour modifier LOCATION_MODE. Connectez votre appareil en USB (débogage USB activé) puis exécutez :</string>
+    <string name="permission_card_title_ok">Permission accordée</string>
+    <string name="permission_card_desc_ok">L\'application peut basculer entre les modes 3 (activé) et 0 (désactivé).</string>
+    <string name="permission_show_command">Voir la commande</string>
+    <string name="permission_hide_command">Masquer</string>
+    <string name="adb_command_label">Commande ADB</string>
+    <string name="action_copy_command">Copier</string>
+    <string name="action_recheck">Vérifier</string>
+    <string name="action_refresh_desc">Actualiser l\'état de la localisation</string>
+    <string name="action_open_location_settings">Paramètres de localisation</string>
+
+    <string name="tile_card_title">Tuile de réglages rapides</string>
+    <string name="tile_card_desc_modern">Ajoutez la tuile GPS Toggle dans le panneau des réglages rapides pour basculer la localisation en un geste.</string>
+    <string name="tile_card_desc_legacy">Ouvrez le panneau des réglages rapides, touchez « Modifier » puis faites glisser la tuile « GPS Toggle ».</string>
+    <string name="action_add_tile">Ajouter la tuile</string>
+
+    <string name="snackbar_command_copied">Commande ADB copiée dans le presse-papiers.</string>
+    <string name="snackbar_gps_enabled">Localisation activée (mode 3).</string>
+    <string name="snackbar_gps_disabled">Localisation désactivée (mode 0).</string>
+    <string name="snackbar_permission_granted">Permission WRITE_SECURE_SETTINGS accordée.</string>
+    <string name="snackbar_permission_still_missing">Permission toujours manquante. Exécutez d\'abord la commande ADB.</string>
+    <string name="snackbar_toggle_failed">Impossible de modifier la localisation : %1$s</string>
+    <string name="snackbar_settings_unavailable">Impossible d\'ouvrir les paramètres de localisation.</string>
+    <string name="snackbar_tile_added">Tuile GPS Toggle ajoutée aux réglages rapides.</string>
+    <string name="snackbar_tile_already_added">La tuile GPS Toggle est déjà présente.</string>
+    <string name="snackbar_tile_not_added">Ajout de la tuile annulé ou indisponible.</string>
+
+    <string name="mode_hint_on">Haute précision</string>
+    <string name="mode_hint_off">Coupée</string>
+    <string name="mode_hint_battery">Économie de batterie</string>
+    <string name="mode_hint_sensors">Capteurs uniquement</string>
+    <string name="footer_package_label">Paquet : %1$s</string>
+    <string name="footer_sdk_label">Android %1$s (API %2$d)</string>
+</resources>
