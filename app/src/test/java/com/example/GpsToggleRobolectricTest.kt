@@ -146,4 +146,16 @@ class GpsToggleRobolectricTest {
         assertTrue(dark.backgroundAura != light.backgroundAura)
         assertTrue(dark.secondaryContainer != light.secondaryContainer)
     }
+
+    @Test
+    fun `expressive button shapes generate non-empty android and compose paths`() {
+        ExpressiveButtonShape.entries.forEach { shape ->
+            val onPath = shape.buildAndroidPath(cx = 100f, cy = 100f, outerRadius = 80f, morph = 1f)
+            val offPath = shape.buildAndroidPath(cx = 100f, cy = 100f, outerRadius = 80f, morph = 0f)
+            val composePath = shape.buildComposePath(cx = 100f, cy = 100f, outerRadius = 80f, morph = 1f)
+            assertFalse(onPath.isEmpty)
+            assertFalse(offPath.isEmpty)
+            assertFalse(composePath.isEmpty)
+        }
+    }
 }

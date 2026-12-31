@@ -87,37 +87,37 @@ object ExpressivePalette {
         onWarningContainer: Int,
     ): ExpressiveColors {
         return if (isDarkMode) {
-            val primaryContainer = 0xFF00504D.toInt()
+            val primaryContainer = 0xFF0842A0.toInt()
             ExpressiveColors(
-                background = 0xFF0F1514.toInt(),
-                backgroundAura = Color.argb(64, Color.red(primaryContainer), Color.green(primaryContainer), Color.blue(primaryContainer)),
-                surfaceTileOff = 0xFF1E2625.toInt(),
-                onSurface = 0xFFDFE4E2.toInt(),
-                onSurfaceVariant = 0xFFBEC9C7.toInt(),
-                outlineVariant = 0xFF3F4948.toInt(),
-                primary = 0xFF7AD6D0.toInt(),
-                onPrimary = 0xFF003735.toInt(),
+                background = 0xFF121417.toInt(),
+                backgroundAura = Color.argb(40, 168, 199, 250),
+                surfaceTileOff = 0xFF282A2E.toInt(),
+                onSurface = 0xFFE6E8EC.toInt(),
+                onSurfaceVariant = 0xFFB8BCC2.toInt(),
+                outlineVariant = 0xFF3C4046.toInt(),
+                primary = 0xFFA8C7FA.toInt(),
+                onPrimary = 0xFF062E6F.toInt(),
                 primaryContainer = primaryContainer,
-                onPrimaryContainer = 0xFF9BF2EC.toInt(),
-                secondaryContainer = 0xFF324B49.toInt(),
+                onPrimaryContainer = 0xFFD3E3FD.toInt(),
+                secondaryContainer = 0xFF282B30.toInt(),
                 warningContainer = warningContainer,
                 warningAccent = warningAccent,
                 onWarningContainer = onWarningContainer,
             )
         } else {
-            val primaryContainer = 0xFFC3ECE8.toInt()
+            val primaryContainer = 0xFFA8C7FA.toInt()
             ExpressiveColors(
-                background = 0xFFF5F8F7.toInt(),
-                backgroundAura = Color.argb(120, Color.red(primaryContainer), Color.green(primaryContainer), Color.blue(primaryContainer)),
-                surfaceTileOff = 0xFFEAF0EF.toInt(),
-                onSurface = 0xFF171D1C.toInt(),
-                onSurfaceVariant = 0xFF3F4948.toInt(),
-                outlineVariant = 0xFFBEC9C7.toInt(),
-                primary = 0xFF006A66.toInt(),
+                background = 0xFFF6F9FF.toInt(),
+                backgroundAura = Color.argb(72, 168, 199, 250),
+                surfaceTileOff = 0xFFE3EAF6.toInt(),
+                onSurface = 0xFF171C24.toInt(),
+                onSurfaceVariant = 0xFF434C5C.toInt(),
+                outlineVariant = 0xFFC3CBD8.toInt(),
+                primary = 0xFF0B57D0.toInt(),
                 onPrimary = Color.WHITE,
                 primaryContainer = primaryContainer,
-                onPrimaryContainer = 0xFF00201F.toInt(),
-                secondaryContainer = 0xFFCCE8E5.toInt(),
+                onPrimaryContainer = 0xFF041E49.toInt(),
+                secondaryContainer = 0xFFD3E3FD.toInt(),
                 warningContainer = warningContainer,
                 warningAccent = warningAccent,
                 onWarningContainer = onWarningContainer,

@@ -8,14 +8,11 @@ import android.content.IntentFilter
 import android.database.ContentObserver
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
-import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.location.LocationManager
 import android.net.wifi.WifiManager
@@ -47,25 +44,23 @@ enum class CarTileId {
     BLUETOOTH,
 }
 
-private data class CircleHitTarget(
-    val cx: Float,
-    val cy: Float,
-    val radius: Float,
+private data class CarHitZone(
+    val rect: RectF,
 )
 
 private data class CarTileSpec(
     val id: CarTileId,
-    val label: String,
-    val stateBadge: String,
+    val shapeKind: ExpressiveButtonShape,
+    val labelText: String,
     @DrawableRes val iconRes: Int,
     val isActive: Boolean,
     val isWarning: Boolean,
 )
 
 /**
- * Renders 3 sculpted circular Android 17 Material You toggles (GPS, Wi-Fi, Bluetooth)
- * directly on the Android Auto host Surface inside NavigationTemplate, centered within
- * onVisibleAreaChanged and styled with Google Sans Flex / Google Sans + phone dynamic colors.
+ * Renders the 3 Material You Expressive toggles (GPS 12-lobe cookie, Wi-Fi 4-lobe clover,
+ * Bluetooth 8-lobe flower when ON; clean circle when OFF) directly on the Android Auto Surface
+ * inside NavigationTemplate, centered within onVisibleAreaChanged with bold labels below.
  */
 class CarSurfaceRenderer(
     private val carContext: CarContext,
@@ -77,7 +72,7 @@ class CarSurfaceRenderer(
     private var surfaceContainer: SurfaceContainer? = null
     private var visibleArea: Rect = Rect()
     private var stableArea: Rect = Rect()
-    private var hitTargets: Map<CarTileId, CircleHitTarget> = emptyMap()
+    private var hitZones: Map<CarTileId, CarHitZone> = emptyMap()
 
     private var currentAppearance: AppearanceSettings = AppearancePreferences.getCurrentSettings(carContext)
     private var pressedTileId: CarTileId? = null
@@ -93,15 +88,6 @@ class CarSurfaceRenderer(
                 ?: Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         } catch (_: Exception) {
             Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-    }
-
-    private val bodyTypeface: Typeface by lazy {
-        try {
-            ResourcesCompat.getFont(carContext, R.font.google_sans)
-                ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        } catch (_: Exception) {
-            Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
     }
 
@@ -127,7 +113,7 @@ class CarSurfaceRenderer(
         observerJob?.cancel()
         scope.cancel()
         surfaceContainer = null
-        hitTargets = emptyMap()
+        hitZones = emptyMap()
     }
 
     fun onConfigurationUpdated() {
@@ -145,7 +131,7 @@ class CarSurfaceRenderer(
 
     override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) {
         this.surfaceContainer = null
-        hitTargets = emptyMap()
+        hitZones = emptyMap()
     }
 
     override fun onVisibleAreaChanged(visibleArea: Rect) {
@@ -159,12 +145,12 @@ class CarSurfaceRenderer(
     }
 
     override fun onClick(x: Float, y: Float) {
-        val hitPadding = 14f
-        val hitEntry = hitTargets.entries.firstOrNull { (_, target) ->
-            val dx = x - target.cx
-            val dy = y - target.cy
-            val r = target.radius + hitPadding
-            dx * dx + dy * dy <= r * r
+        val hitPadding = 16f
+        val hitEntry = hitZones.entries.firstOrNull { (_, zone) ->
+            x >= zone.rect.left - hitPadding &&
+                x <= zone.rect.right + hitPadding &&
+                y >= zone.rect.top - hitPadding &&
+                y <= zone.rect.bottom + hitPadding
         } ?: return
 
         pressedTileId = hitEntry.key
@@ -172,7 +158,7 @@ class CarSurfaceRenderer(
         mainHandler.postDelayed({
             pressedTileId = null
             drawSurface()
-        }, 170L)
+        }, 160L)
 
         when (hitEntry.key) {
             CarTileId.GPS -> handleGpsToggle()
@@ -261,7 +247,9 @@ class CarSurfaceRenderer(
     private fun renderScene(canvas: Canvas, width: Int, height: Int) {
         val palette = ExpressivePalette.resolve(carContext, carContext.isDarkMode)
 
-        // 1. Determine centered safe rectangle from onVisibleAreaChanged.
+        // Clean flat Material You background matching the phone theme.
+        canvas.drawColor(palette.background)
+
         val safeRect = if (!visibleArea.isEmpty) {
             RectF(
                 visibleArea.left.coerceAtLeast(0).toFloat(),
@@ -276,104 +264,115 @@ class CarSurfaceRenderer(
             safeRect.set(0f, 0f, width.toFloat(), height.toFloat())
         }
 
-        // 2. Material You dynamic tonal background + subtle ambient radial glow.
-        canvas.drawColor(palette.background)
-        val auraRadius = (maxOf(safeRect.width(), safeRect.height()) * 0.72f).coerceAtLeast(140f)
-        val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                safeRect.centerX(),
-                safeRect.centerY(),
-                auraRadius,
-                palette.backgroundAura,
-                Color.TRANSPARENT,
-                Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), auraPaint)
-
-        // 3. Build live tile models (GPS, Wi-Fi, Bluetooth).
         val tiles = buildTileSpecs()
 
-        // 4. Compute circular geometry scaled by user zoom (80% - 150%), clamped inside visibleArea.
+        // Responsive sizing scaled by user zoom (80% - 150%) and safely fitted inside visibleArea.
         val zoom = currentAppearance.tileZoom.coerceIn(
             AppearancePreferences.MIN_ZOOM,
             AppearancePreferences.MAX_ZOOM,
         )
-        val baseDiameter = min(safeRect.width() / 3.55f, safeRect.height() * 0.64f).coerceAtLeast(98f)
+        val baseDiameter = min(safeRect.width() / 3.65f, safeRect.height() * 0.56f).coerceAtLeast(92f)
         var diameter = baseDiameter * zoom
-        var gap = (baseDiameter * 0.17f * zoom).coerceAtLeast(18f)
+        var gap = (baseDiameter * 0.22f * zoom).coerceAtLeast(18f)
+        var labelGap = (diameter * 0.16f).coerceAtLeast(12f)
+        var labelTextSize = (diameter * 0.155f).coerceAtLeast(16f)
 
-        val maxClusterW = safeRect.width() * 0.92f
-        val maxClusterH = safeRect.height() * 0.84f
         val rawClusterW = diameter * 3f + gap * 2f
+        val rawClusterH = diameter + labelGap + labelTextSize * 1.25f
+        val maxClusterW = safeRect.width() * 0.90f
+        val maxClusterH = safeRect.height() * 0.84f
 
         val fitScale = min(
             if (rawClusterW > maxClusterW) maxClusterW / rawClusterW else 1f,
-            if (diameter > maxClusterH) maxClusterH / diameter else 1f,
+            if (rawClusterH > maxClusterH) maxClusterH / rawClusterH else 1f,
         )
         diameter *= fitScale
         gap *= fitScale
+        labelGap *= fitScale
+        labelTextSize *= fitScale
+
         val radius = diameter / 2f
-
         val totalW = diameter * 3f + gap * 2f
+        val totalH = diameter + labelGap + labelTextSize * 1.2f
         val startX = safeRect.centerX() - totalW / 2f
-        val centerY = safeRect.centerY()
+        val shapeCenterY = safeRect.centerY() - totalH / 2f + radius
 
-        val newTargets = mutableMapOf<CarTileId, CircleHitTarget>()
+        val newZones = mutableMapOf<CarTileId, CarHitZone>()
         tiles.forEachIndexed { index, spec ->
             val cx = startX + radius + index * (diameter + gap)
-            newTargets[spec.id] = CircleHitTarget(cx = cx, cy = centerY, radius = radius)
-
             val isPressed = pressedTileId == spec.id
-            val drawRadius = if (isPressed) radius * 0.935f else radius
-            drawAndroid17CircularButton(canvas, cx, centerY, drawRadius, spec, palette, isPressed)
+            val drawRadius = if (isPressed) radius * 0.93f else radius
+
+            drawExpressiveButton(
+                canvas = canvas,
+                cx = cx,
+                cy = shapeCenterY,
+                radius = drawRadius,
+                spec = spec,
+                palette = palette,
+                isPressed = isPressed,
+                labelGap = labelGap,
+                labelTextSize = labelTextSize,
+            )
+
+            // Generous hit area covering both the shape and the bold label underneath.
+            val zone = RectF(
+                cx - radius,
+                shapeCenterY - radius,
+                cx + radius,
+                shapeCenterY + radius + labelGap + labelTextSize * 1.4f,
+            )
+            newZones[spec.id] = CarHitZone(zone)
         }
-        hitTargets = newTargets
+        hitZones = newZones
     }
 
     private fun buildTileSpecs(): List<CarTileSpec> {
         val loc = LocationController.readStatus(carContext)
         val conn = ConnectivityController.readStatus(carContext)
 
+        val gpsState = when {
+            !loc.hasWriteSecureSettings -> carContext.getString(R.string.badge_adb)
+            loc.isEnabled -> carContext.getString(R.string.badge_on)
+            else -> carContext.getString(R.string.badge_off)
+        }
         val gpsTile = CarTileSpec(
             id = CarTileId.GPS,
-            label = carContext.getString(R.string.toggle_gps_short),
-            stateBadge = when {
-                !loc.hasWriteSecureSettings -> carContext.getString(R.string.badge_adb)
-                loc.isEnabled -> carContext.getString(R.string.badge_on)
-                else -> carContext.getString(R.string.badge_off)
-            },
-            iconRes = if (loc.isEnabled) R.drawable.ic_gps_tile_on else R.drawable.ic_gps_tile_off,
+            shapeKind = ExpressiveButtonShape.GPS_COOKIE_12,
+            labelText = "${carContext.getString(R.string.toggle_gps_short)} $gpsState",
+            iconRes = R.drawable.ic_gps_pin_outline,
             isActive = loc.isEnabled,
             isWarning = !loc.hasWriteSecureSettings,
         )
 
         val wifiActive = conn.isWifiEnabled || conn.wifiPhase == TogglePhase.TURNING_ON
+        val wifiState = when (conn.wifiPhase) {
+            TogglePhase.ON -> carContext.getString(R.string.badge_on)
+            TogglePhase.OFF -> carContext.getString(R.string.badge_off)
+            TogglePhase.TURNING_ON, TogglePhase.TURNING_OFF -> carContext.getString(R.string.badge_turning)
+            TogglePhase.UNAVAILABLE -> carContext.getString(R.string.car_status_unavailable)
+        }
         val wifiTile = CarTileSpec(
             id = CarTileId.WIFI,
-            label = carContext.getString(R.string.toggle_wifi_title),
-            stateBadge = when (conn.wifiPhase) {
-                TogglePhase.ON -> carContext.getString(R.string.badge_on)
-                TogglePhase.OFF -> carContext.getString(R.string.badge_off)
-                TogglePhase.TURNING_ON, TogglePhase.TURNING_OFF -> carContext.getString(R.string.badge_turning)
-                TogglePhase.UNAVAILABLE -> carContext.getString(R.string.car_status_unavailable)
-            },
-            iconRes = if (wifiActive) R.drawable.ic_wifi_on else R.drawable.ic_wifi_off,
+            shapeKind = ExpressiveButtonShape.WIFI_CLOVER_4,
+            labelText = "${carContext.getString(R.string.toggle_wifi_title)} $wifiState",
+            iconRes = R.drawable.ic_wifi_on,
             isActive = wifiActive,
             isWarning = false,
         )
 
         val btActive = conn.isBluetoothEnabled || conn.bluetoothPhase == TogglePhase.TURNING_ON
+        val btState = when (conn.bluetoothPhase) {
+            TogglePhase.ON -> carContext.getString(R.string.badge_on)
+            TogglePhase.OFF -> carContext.getString(R.string.badge_off)
+            TogglePhase.TURNING_ON, TogglePhase.TURNING_OFF -> carContext.getString(R.string.badge_turning)
+            TogglePhase.UNAVAILABLE -> carContext.getString(R.string.car_status_unavailable)
+        }
         val btTile = CarTileSpec(
             id = CarTileId.BLUETOOTH,
-            label = carContext.getString(R.string.toggle_bluetooth_title),
-            stateBadge = when (conn.bluetoothPhase) {
-                TogglePhase.ON -> carContext.getString(R.string.badge_on)
-                TogglePhase.OFF -> carContext.getString(R.string.badge_off)
-                TogglePhase.TURNING_ON, TogglePhase.TURNING_OFF -> carContext.getString(R.string.badge_turning)
-                TogglePhase.UNAVAILABLE -> carContext.getString(R.string.car_status_unavailable)
-            },
-            iconRes = if (btActive) R.drawable.ic_bt_on else R.drawable.ic_bt_off,
+            shapeKind = ExpressiveButtonShape.BT_FLOWER_8,
+            labelText = "${carContext.getString(R.string.toggle_bluetooth_title)} $btState",
+            iconRes = R.drawable.ic_bt_on,
             isActive = btActive,
             isWarning = false,
         )
@@ -381,7 +380,7 @@ class CarSurfaceRenderer(
         return listOf(gpsTile, wifiTile, btTile)
     }
 
-    private fun drawAndroid17CircularButton(
+    private fun drawExpressiveButton(
         canvas: Canvas,
         cx: Float,
         cy: Float,
@@ -389,208 +388,79 @@ class CarSurfaceRenderer(
         spec: CarTileSpec,
         palette: ExpressiveColors,
         isPressed: Boolean,
+        labelGap: Float,
+        labelTextSize: Float,
     ) {
-        val diameter = radius * 2f
         val isDark = carContext.isDarkMode
+        val morph = if (spec.isActive || spec.isWarning) 1f else 0f
 
-        val baseColor = when {
+        val fillColor = when {
             spec.isWarning -> palette.warningContainer
-            spec.isActive -> palette.primary
+            spec.isActive -> if (isDark) palette.primary else palette.primaryContainer
             else -> palette.surfaceTileOff
         }
-        val fgColor = when {
-            spec.isWarning -> palette.onWarningContainer
-            spec.isActive -> palette.onPrimary
-            else -> palette.onSurface
-        }
-
-        // High-contrast Android 17 inner icon disc (solid onPrimary when ON, tonal secondaryContainer when OFF).
-        val iconDiscBg = when {
-            spec.isWarning -> withAlpha(palette.warningAccent, 54)
-            spec.isActive -> palette.onPrimary
-            else -> palette.secondaryContainer
-        }
-        val iconTint = when {
+        val iconColor = when {
             spec.isWarning -> palette.warningAccent
-            spec.isActive -> palette.primary
-            else -> palette.onPrimaryContainer
-        }
-        val badgeBg = when {
-            spec.isWarning -> palette.warningAccent
-            spec.isActive -> palette.onPrimary
-            else -> withAlpha(palette.onSurface, 26)
-        }
-        val badgeFg = when {
-            spec.isWarning -> if (isDark) 0xFF2B1800.toInt() else Color.WHITE
-            spec.isActive -> palette.primary
-            else -> withAlpha(palette.onSurface, 224)
-        }
-        val dotColor = when {
-            spec.isWarning -> if (isDark) 0xFF2B1800.toInt() else Color.WHITE
-            spec.isActive -> palette.primary
-            else -> withAlpha(palette.onSurface, 125)
+            spec.isActive -> if (isDark) palette.onPrimary else palette.onPrimaryContainer
+            else -> palette.onSurfaceVariant
         }
 
-        // 1. Dual-layer expressive outer tonal ring when ON (or subtle focus ring when pressed).
-        if (spec.isActive) {
-            val outerGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = withAlpha(palette.primaryContainer, if (isDark) 58 else 85)
-                style = Paint.Style.STROKE
-                strokeWidth = (radius * 0.14f).coerceAtLeast(8f)
-            }
-            canvas.drawCircle(cx, cy, radius * 1.07f, outerGlowPaint)
+        // Build Material You Expressive silhouette (12-lobe cookie, 4-lobe clover, 8-lobe flower, or clean circle when OFF).
+        val shapePath = spec.shapeKind.buildAndroidPath(cx, cy, radius, morph)
 
-            val crispRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = withAlpha(palette.primary, if (isDark) 110 else 90)
-                style = Paint.Style.STROKE
-                strokeWidth = (radius * 0.025f).coerceAtLeast(2.5f)
-            }
-            canvas.drawCircle(cx, cy, radius * 1.035f, crispRingPaint)
-        }
-
-        // 2. Sculpted elevation shadow (tinted with primary when ON for Material You depth).
-        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (spec.isActive) {
-                withAlpha(palette.primary, if (isDark) 52 else 46)
-            } else {
-                Color.argb(if (isDark) 72 else 30, 0, 0, 0)
-            }
-            style = Paint.Style.FILL
-        }
-        canvas.drawCircle(cx, cy + diameter * 0.03f, radius * 0.99f, shadowPaint)
-
-        // 3. Diagonal tonal gradient fill (Android 17 Material You sculpted surface).
-        val lightTone = blendColors(baseColor, Color.WHITE, if (isDark) 0.10f else 0.18f)
-        val deepTone = blendColors(baseColor, Color.BLACK, if (spec.isActive) 0.10f else 0.04f)
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                cx - radius * 0.7f,
-                cy - radius * 0.75f,
-                cx + radius * 0.7f,
-                cy + radius * 0.75f,
-                intArrayOf(lightTone, baseColor, deepTone),
-                floatArrayOf(0f, 0.55f, 1f),
-                Shader.TileMode.CLAMP,
-            )
+            color = fillColor
             style = Paint.Style.FILL
         }
-        canvas.drawCircle(cx, cy, radius, fillPaint)
+        canvas.drawPath(shapePath, fillPaint)
 
-        // 4. Tactile inner specular highlight stroke / crisp outline.
-        val rimStrokeWidth = (diameter * 0.015f).coerceAtLeast(2f)
-        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = when {
-                spec.isWarning -> withAlpha(palette.warningAccent, 185)
-                spec.isActive -> Color.argb(if (isDark) 62 else 88, 255, 255, 255)
-                else -> withAlpha(palette.outlineVariant, if (isDark) 150 else 175)
+        // Subtle crisp outline on warning state or pressed feedback wash.
+        if (spec.isWarning) {
+            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = palette.warningAccent
+                style = Paint.Style.STROKE
+                strokeWidth = (radius * 0.04f).coerceAtLeast(3f)
             }
-            style = Paint.Style.STROKE
-            strokeWidth = rimStrokeWidth
+            canvas.drawPath(shapePath, strokePaint)
         }
-        canvas.drawCircle(cx, cy, radius - rimStrokeWidth / 2f, rimPaint)
-
-        // Pressed ripple wash feedback
         if (isPressed) {
             val pressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = withAlpha(fgColor, 36)
+                color = Color.argb(42, Color.red(iconColor), Color.green(iconColor), Color.blue(iconColor))
                 style = Paint.Style.FILL
             }
-            canvas.drawCircle(cx, cy, radius, pressPaint)
+            canvas.drawPath(shapePath, pressPaint)
         }
 
-        // 5. Morphing inner icon disc (rounded squircle when ON, pure circle when OFF).
-        val iconContainerR = radius * 0.34f
-        val iconCenterY = cy - radius * 0.31f
-        val iconDiscPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = iconDiscBg
-            style = Paint.Style.FILL
+        // Centered clean icon matching the preview's bold silhouette balance.
+        val iconScale = when (spec.id) {
+            CarTileId.GPS -> 0.80f
+            CarTileId.WIFI -> 0.72f
+            CarTileId.BLUETOOTH -> 0.78f
         }
-        if (spec.isActive && !spec.isWarning) {
-            val sqRect = RectF(
-                cx - iconContainerR,
-                iconCenterY - iconContainerR,
-                cx + iconContainerR,
-                iconCenterY + iconContainerR,
-            )
-            val sqCorner = iconContainerR * 0.66f
-            canvas.drawRoundRect(sqRect, sqCorner, sqCorner, iconDiscPaint)
-        } else {
-            canvas.drawCircle(cx, iconCenterY, iconContainerR, iconDiscPaint)
-        }
-
-        val iconSize = (iconContainerR * 1.12f).toInt()
+        val iconSize = (radius * iconScale).toInt()
         val drawable = ContextCompat.getDrawable(carContext, spec.iconRes)?.mutate()
         if (drawable != null) {
-            drawable.colorFilter = PorterDuffColorFilter(iconTint, PorterDuff.Mode.SRC_IN)
+            drawable.colorFilter = PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
             drawable.setBounds(
                 (cx - iconSize / 2f).toInt(),
-                (iconCenterY - iconSize / 2f).toInt(),
+                (cy - iconSize / 2f).toInt(),
                 (cx + iconSize / 2f).toInt(),
-                (iconCenterY + iconSize / 2f).toInt(),
+                (cy + iconSize / 2f).toInt(),
             )
             drawable.draw(canvas)
         }
 
-        // 6. Crisp Google Sans Flex display label.
-        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = fgColor
-            textSize = radius * 0.245f
+        // Clean bold Google Sans Flex label directly beneath the shape ("GPS ON", "Wi-Fi ON", "Bluetooth OFF").
+        val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (spec.isActive) palette.onSurface else palette.onSurfaceVariant
+            textSize = labelTextSize
             typeface = displayTypeface
             textAlign = Paint.Align.CENTER
-            letterSpacing = -0.02f
+            letterSpacing = 0.01f
         }
-        val titleY = cy + radius * 0.23f - (titlePaint.descent() + titlePaint.ascent()) / 2f
-        canvas.drawText(spec.label, cx, titleY, titlePaint)
-
-        // 7. Android 17 pill badge with live status dot + Google Sans Bold text.
-        val badgeTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = badgeFg
-            textSize = radius * 0.155f
-            typeface = Typeface.create(bodyTypeface, Typeface.BOLD)
-            textAlign = Paint.Align.LEFT
-            letterSpacing = 0.04f
-        }
-        val dotR = (radius * 0.046f).coerceAtLeast(3.5f)
-        val dotGap = radius * 0.065f
-        val textW = badgeTextPaint.measureText(spec.stateBadge)
-        val contentW = dotR * 2f + dotGap + textW
-        val badgeH = radius * 0.285f
-        val badgeW = (contentW + radius * 0.26f).coerceAtLeast(radius * 0.66f)
-        val badgeCenterY = cy + radius * 0.585f
-
-        val badgeRect = RectF(
-            cx - badgeW / 2f,
-            badgeCenterY - badgeH / 2f,
-            cx + badgeW / 2f,
-            badgeCenterY + badgeH / 2f,
-        )
-        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = badgeBg
-            style = Paint.Style.FILL
-        }
-        canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, badgePaint)
-
-        val contentStartX = cx - contentW / 2f
-        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = dotColor
-            style = Paint.Style.FILL
-        }
-        canvas.drawCircle(contentStartX + dotR, badgeCenterY, dotR, dotPaint)
-
-        val badgeTextY = badgeCenterY - (badgeTextPaint.descent() + badgeTextPaint.ascent()) / 2f
-        canvas.drawText(spec.stateBadge, contentStartX + dotR * 2f + dotGap, badgeTextY, badgeTextPaint)
-    }
-
-    private fun withAlpha(color: Int, alpha: Int): Int {
-        return Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
-    }
-
-    private fun blendColors(from: Int, to: Int, ratio: Float): Int {
-        val inv = 1f - ratio
-        val r = (Color.red(from) * inv + Color.red(to) * ratio).toInt().coerceIn(0, 255)
-        val g = (Color.green(from) * inv + Color.green(to) * ratio).toInt().coerceIn(0, 255)
-        val b = (Color.blue(from) * inv + Color.blue(to) * ratio).toInt().coerceIn(0, 255)
-        return Color.rgb(r, g, b)
+        val labelTop = cy + radius + labelGap
+        val labelBaseline = labelTop - labelPaint.ascent()
+        canvas.drawText(spec.labelText, cx, labelBaseline, labelPaint)
     }
 
     private fun registerSystemObservers() {

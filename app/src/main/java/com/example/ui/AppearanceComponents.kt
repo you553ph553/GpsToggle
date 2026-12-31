@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Icon
@@ -23,10 +23,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -35,12 +35,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.AppearancePreferences
 import com.example.AppearanceSettings
+import com.example.ExpressiveButtonShape
+import com.example.MorphingExpressiveShape
 import com.example.R
+import com.example.ui.theme.LocalPixelColors
 import kotlin.math.roundToInt
 
 /**
  * Material You appearance card offering live zoom scaling (80% - 150%) with a preview
- * of the 3 circular Android Auto toggles styled with the phone's dynamic theme colors.
+ * of the 3 expressive Android Auto shapes (12-lobe cookie, 4-lobe clover, circle).
  */
 @Composable
 fun TileZoomCard(
@@ -49,12 +52,6 @@ fun TileZoomCard(
     modifier: Modifier = Modifier,
 ) {
     val zoomPercent = (appearance.tileZoom * 100f).roundToInt()
-    val auraBrush = Brush.radialGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-            MaterialTheme.colorScheme.surfaceContainerHigh,
-        )
-    )
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -76,13 +73,13 @@ fun TileZoomCard(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Live preview matching the 3 circular Material You toggles on Android Auto.
+                // Live preview showing the exact 3 Material You Expressive silhouettes.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(106.dp)
+                        .height(108.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(auraBrush)
+                        .background(MaterialTheme.colorScheme.background)
                         .border(
                             width = 1.dp,
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
@@ -90,25 +87,28 @@ fun TileZoomCard(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val previewCircleSize = (46f * appearance.tileZoom.coerceIn(0.8f, 1.3f)).dp
+                    val previewSize = (48f * appearance.tileZoom.coerceIn(0.8f, 1.3f)).dp
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CircularPreviewBadge(
-                            icon = Icons.Rounded.LocationOn,
+                        ExpressivePreviewBadge(
+                            icon = Icons.Outlined.LocationOn,
+                            shapeKind = ExpressiveButtonShape.GPS_COOKIE_12,
                             active = true,
-                            size = previewCircleSize,
+                            size = previewSize,
                         )
-                        CircularPreviewBadge(
+                        ExpressivePreviewBadge(
                             icon = Icons.Rounded.Wifi,
-                            active = false,
-                            size = previewCircleSize,
-                        )
-                        CircularPreviewBadge(
-                            icon = Icons.Rounded.Bluetooth,
+                            shapeKind = ExpressiveButtonShape.WIFI_CLOVER_4,
                             active = true,
-                            size = previewCircleSize,
+                            size = previewSize,
+                        )
+                        ExpressivePreviewBadge(
+                            icon = Icons.Rounded.Bluetooth,
+                            shapeKind = ExpressiveButtonShape.BT_FLOWER_8,
+                            active = false,
+                            size = previewSize,
                         )
                     }
                 }
@@ -172,37 +172,38 @@ fun TileZoomCard(
 }
 
 @Composable
-private fun CircularPreviewBadge(
+private fun ExpressivePreviewBadge(
     icon: ImageVector,
+    shapeKind: ExpressiveButtonShape,
     active: Boolean,
     size: Dp,
 ) {
-    val bg = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest
-    val fg = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val isDark = LocalPixelColors.current.isDark
+    val morph = if (active) 1f else 0f
+    val shape = remember(shapeKind, morph) { MorphingExpressiveShape(shapeKind, morph) }
+    val bg = if (active) {
+        if (isDark) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val fg = if (active) {
+        if (isDark) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
-            .background(bg)
-            .then(
-                if (!active) {
-                    Modifier.border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        shape = CircleShape,
-                    )
-                } else {
-                    Modifier
-                }
-            ),
+            .clip(shape)
+            .background(bg),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = fg,
-            modifier = Modifier.size(size * 0.44f),
+            modifier = Modifier.size(size * 0.42f),
         )
     }
 }
