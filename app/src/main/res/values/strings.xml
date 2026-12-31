@@ -100,6 +100,9 @@
     <string name="car_toast_permission_missing">Permission WRITE_SECURE_SETTINGS manquante</string>
     <string name="car_toast_bt_unavailable">Bluetooth indisponible</string>
     <string name="car_toast_wifi_unavailable">Wi-Fi indisponible</string>
+    <string name="car_contact_title">Contact</string>
+    <string name="car_contact_instructions">Contactez le développeur pour vos propositions</string>
+    <string name="car_contact_email">abboubi.youssef.de@gmail.com</string>
 
     <string name="snackbar_command_copied">Commande ADB copiée.</string>
     <string name="snackbar_gps_enabled">Localisation activée (mode 3).</string>

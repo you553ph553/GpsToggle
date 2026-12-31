@@ -124,6 +124,33 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
+    fun `developer contact screen builds valid SignInTemplate with mailto QR code`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val email = app.getString(R.string.car_contact_email)
+        assertEquals("abboubi.youssef.de@gmail.com", email)
+        assertEquals(
+            "Contactez le développeur pour vos propositions",
+            app.getString(R.string.car_contact_instructions),
+        )
+
+        val qrMethod = androidx.car.app.model.signin.QRCodeSignInMethod(
+            android.net.Uri.parse("mailto:$email")
+        )
+        val template = androidx.car.app.model.signin.SignInTemplate.Builder(qrMethod)
+            .setTitle(app.getString(R.string.car_contact_title))
+            .setHeaderAction(androidx.car.app.model.Action.BACK)
+            .setInstructions(app.getString(R.string.car_contact_instructions))
+            .setAdditionalText(email)
+            .build()
+
+        val method = template.signInMethod as androidx.car.app.model.signin.QRCodeSignInMethod
+        assertEquals("mailto:abboubi.youssef.de@gmail.com", method.uri.toString())
+        assertEquals("Contact", template.title?.toString())
+        assertEquals(androidx.car.app.model.Action.TYPE_BACK, template.headerAction?.type)
+        assertEquals("abboubi.youssef.de@gmail.com", template.additionalText?.toString())
+    }
+
+    @Test
     fun `update checker uses fixed repo you553ph553 GpsToggle and compares versions`() {
         assertEquals("you553ph553/GpsToggle", UpdateChecker.GITHUB_REPO)
 
