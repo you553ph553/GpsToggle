@@ -413,9 +413,6 @@ private fun SettingsTabContent(
     onCheckUpdatesClick: () -> Unit,
     onInstallClick: (UpdateCheckResult.UpdateAvailable) -> Unit,
 ) {
-    val showBanner = uiState.updateState is UpdateCheckResult.UpdateAvailable ||
-        uiState.updateState is UpdateCheckResult.Downloading
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -428,17 +425,6 @@ private fun SettingsTabContent(
             hasPermission = uiState.hasWriteSecureSettings,
             onRefreshClick = onRefreshClick,
         )
-
-        AnimatedVisibility(
-            visible = showBanner,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            DiscreetUpdateBanner(
-                updateState = uiState.updateState,
-                onInstallClick = onInstallClick,
-            )
-        }
 
         TileZoomCard(
             appearance = uiState.appearance,
