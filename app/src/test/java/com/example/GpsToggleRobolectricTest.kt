@@ -2,7 +2,9 @@ package com.example
 
 import android.Manifest
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
 import android.provider.Settings
@@ -198,5 +200,64 @@ class GpsToggleRobolectricTest {
                 "https://github.com/you553ph553/GpsToggle/releases/download/v1.2/notes.txt"
             )
         )
+    }
+
+    @Test
+    fun `update notification triggers once per higher version and validates intent extras`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val pm = app.packageManager
+
+        val pkgInfo = pm.getPackageInfo(
+            app.packageName,
+            PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES,
+        )
+        assertTrue(pkgInfo.requestedPermissions?.toSet().orEmpty().contains(Manifest.permission.POST_NOTIFICATIONS))
+        val mainActivity = pkgInfo.activities?.firstOrNull { it.name == MainActivity::class.java.name }
+        assertEquals(ActivityInfo.LAUNCH_SINGLE_TOP, mainActivity?.launchMode)
+
+        assertTrue(UpdateNotificationManager.shouldNotifyForVersion(null, "v1.1", "1.0"))
+        assertFalse(UpdateNotificationManager.shouldNotifyForVersion("v1.1", "v1.1", "1.0"))
+        assertTrue(UpdateNotificationManager.shouldNotifyForVersion("v1.1", "v1.2", "1.0"))
+        assertFalse(UpdateNotificationManager.shouldNotifyForVersion("v1.2", "v1.1", "1.0"))
+        assertFalse(UpdateNotificationManager.shouldNotifyForVersion(null, "v1.0", "1.0"))
+
+        val available = UpdateCheckResult.UpdateAvailable(
+            versionTag = "v1.5",
+            releaseUrl = "https://github.com/you553ph553/GpsToggle/releases/tag/v1.5",
+            apkDownloadUrl = "https://github.com/you553ph553/GpsToggle/releases/download/v1.5/GPS-Toggle-v1.5.apk",
+        )
+        val intent = UpdateNotificationManager.buildUpdateIntent(app, available)
+        val parsed = UpdateNotificationManager.extractUpdateFromIntent(intent)
+        assertEquals(available, parsed)
+
+        UpdateNotificationManager.clearUpdateExtras(intent)
+        assertEquals(null, UpdateNotificationManager.extractUpdateFromIntent(intent))
+
+        val untrustedApkIntent = Intent(app, MainActivity::class.java).apply {
+            action = UpdateNotificationManager.ACTION_DOWNLOAD_INSTALL_UPDATE
+            putExtra(UpdateNotificationManager.EXTRA_UPDATE_VERSION_TAG, "v9.9")
+            putExtra(UpdateNotificationManager.EXTRA_UPDATE_RELEASE_URL, "https://github.com/you553ph553/GpsToggle/releases/tag/v9.9")
+            putExtra(UpdateNotificationManager.EXTRA_UPDATE_APK_URL, "https://evil.example.com/fake.apk")
+        }
+        assertEquals(null, UpdateNotificationManager.extractUpdateFromIntent(untrustedApkIntent))
+
+        // Reset deduplication state and verify posting creates channel + notification + persists tag.
+        UpdateNotificationManager.setLastNotifiedTag(app, null)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val notifManager = app.getSystemService(NotificationManager::class.java)
+        shadowOf(notifManager).setNotificationsEnabled(true)
+
+        assertTrue(UpdateNotificationManager.maybeNotifyNewVersion(app, available, currentVersionName = "1.0"))
+        assertEquals("v1.5", UpdateNotificationManager.getLastNotifiedTag(app))
+        assertTrue(notifManager.getNotificationChannel(UpdateNotificationManager.CHANNEL_ID) != null)
+        assertFalse(UpdateNotificationManager.maybeNotifyNewVersion(app, available, currentVersionName = "1.0"))
+
+        val nextRelease = available.copy(
+            versionTag = "v1.6",
+            releaseUrl = "https://github.com/you553ph553/GpsToggle/releases/tag/v1.6",
+            apkDownloadUrl = "https://github.com/you553ph553/GpsToggle/releases/download/v1.6/GPS-Toggle-v1.6.apk",
+        )
+        assertTrue(UpdateNotificationManager.maybeNotifyNewVersion(app, nextRelease, currentVersionName = "1.0"))
+        assertEquals("v1.6", UpdateNotificationManager.getLastNotifiedTag(app))
     }
 }

@@ -80,6 +80,15 @@
     <string name="snackbar_update_download_failed">Échec du téléchargement de la mise à jour.</string>
     <string name="snackbar_install_permission_needed">Autorisez l\'installation depuis cette source, puis appuyez sur Installer.</string>
     <string name="snackbar_install_launch_failed">Impossible de lancer l\'installateur Android.</string>
+    <string name="update_notification_channel_name">Mises à jour</string>
+    <string name="update_notification_channel_desc">Alertes lorsqu\'une nouvelle version est disponible sur GitHub.</string>
+    <string name="update_notification_title">Nouvelle version %1$s disponible</string>
+    <string name="update_notification_body">Appuyez pour télécharger et installer la mise à jour dans GPS Toggle.</string>
+    <string name="update_notification_action_install">Installer</string>
+    <string name="update_notification_downloading_title">Téléchargement de %1$s…</string>
+    <string name="update_notification_downloading_percent">%1$d %%</string>
+    <string name="update_notification_downloading_indeterminate">Téléchargement en cours…</string>
+    <string name="update_notification_already_current">La version %1$s est déjà installée.</string>
 
     <string name="car_status_on">Activé</string>
     <string name="car_status_off">Désactivé</string>

@@ -222,6 +222,20 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
             )
             _uiState.update { it.copy(updateState = result) }
 
+            when (result) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    UpdateNotificationManager.maybeNotifyNewVersion(
+                        context = appContext,
+                        available = result,
+                        currentVersionName = _uiState.value.appVersionName,
+                    )
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    UpdateNotificationManager.cancelUpdateNotification(appContext)
+                }
+                else -> Unit
+            }
+
             if (!silent) {
                 when (result) {
                     is UpdateCheckResult.UpToDate -> {
@@ -241,8 +255,35 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun notifyPendingUpdateIfAllowed() {
+        val available = _uiState.value.updateState as? UpdateCheckResult.UpdateAvailable ?: return
+        UpdateNotificationManager.maybeNotifyNewVersion(
+            context = appContext,
+            available = available,
+            currentVersionName = _uiState.value.appVersionName,
+        )
+    }
+
+    fun startUpdateFromNotification(available: UpdateCheckResult.UpdateAvailable) {
+        if (!UpdateChecker.isNewerVersion(available.versionTag, _uiState.value.appVersionName)) {
+            UpdateNotificationManager.cancelUpdateNotification(appContext)
+            _events.tryEmit(
+                GpsUiEvent.ShowMessage(
+                    R.string.update_notification_already_current,
+                    _uiState.value.appVersionName,
+                )
+            )
+            return
+        }
+        if (_uiState.value.updateState is UpdateCheckResult.Downloading) return
+        _uiState.update { it.copy(updateState = available) }
+        downloadAndInstallUpdate(available)
+    }
+
     fun downloadAndInstallUpdate(available: UpdateCheckResult.UpdateAvailable) {
         if (_uiState.value.updateState is UpdateCheckResult.Downloading) return
+        UpdateNotificationManager.cancelUpdateNotification(appContext)
+
         val apkUrl = available.apkDownloadUrl
         if (apkUrl.isNullOrBlank()) {
             _events.tryEmit(GpsUiEvent.OpenBrowser(available.releaseUrl))
@@ -259,22 +300,37 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             )
         }
+        UpdateNotificationManager.showDownloadingNotification(appContext, available.versionTag, 0f)
 
         viewModelScope.launch {
-            val apkFile = UpdateChecker.downloadApk(
-                context = appContext,
-                apkUrl = apkUrl,
-                onProgress = { progress ->
-                    _uiState.update { current ->
-                        val state = current.updateState
-                        if (state is UpdateCheckResult.Downloading) {
-                            current.copy(updateState = state.copy(progress = progress))
-                        } else {
-                            current
+            var lastNotifiedPercent = -1
+            val apkFile = try {
+                UpdateChecker.downloadApk(
+                    context = appContext,
+                    apkUrl = apkUrl,
+                    onProgress = { progress ->
+                        _uiState.update { current ->
+                            val state = current.updateState
+                            if (state is UpdateCheckResult.Downloading) {
+                                current.copy(updateState = state.copy(progress = progress))
+                            } else {
+                                current
+                            }
                         }
-                    }
-                },
-            )
+                        val percent = (progress * 100f).toInt().coerceIn(0, 100)
+                        if (percent != lastNotifiedPercent) {
+                            lastNotifiedPercent = percent
+                            UpdateNotificationManager.showDownloadingNotification(
+                                context = appContext,
+                                versionTag = available.versionTag,
+                                progress = progress,
+                            )
+                        }
+                    },
+                )
+            } finally {
+                UpdateNotificationManager.cancelDownloadingNotification(appContext)
+            }
 
             _uiState.update { it.copy(updateState = available) }
 
