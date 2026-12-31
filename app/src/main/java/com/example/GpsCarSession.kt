@@ -26,9 +26,7 @@ class GpsCarSession : Session() {
     }
 
     override fun onCreateScreen(intent: Intent): Screen {
-        return GpsCarScreen(carContext) {
-            surfaceRenderer?.forceRedraw()
-        }
+        return GpsCarScreen(carContext)
     }
 
     override fun onCarConfigurationChanged(newConfig: Configuration) {

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "GPS Toggle"
+rootProject.name = "AAToggles"
 
 include(":app")

@@ -1,6 +1,6 @@
 {
-  "name": "GPS Toggle",
-  "description": "Activez ou désactivez rapidement la localisation GPS depuis l'écran principal ou la tuile de réglages rapides.",
+  "name": "AAToggles",
+  "description": "Activez ou désactivez rapidement le GPS, le Wi-Fi et le Bluetooth depuis votre téléphone et Android Auto.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

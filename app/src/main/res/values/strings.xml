@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">GPS Toggle</string>
-    <string name="tile_label">GPS Toggle</string>
+    <string name="app_name">AAToggles</string>
+    <string name="tile_label">AAToggles</string>
     <string name="tile_subtitle_on">Activé</string>
     <string name="tile_subtitle_off">Désactivé</string>
     <string name="tile_subtitle_permission_missing">Permission ADB</string>
@@ -83,7 +83,7 @@
     <string name="update_notification_channel_name">Mises à jour</string>
     <string name="update_notification_channel_desc">Alertes lorsqu\'une nouvelle version est disponible sur GitHub.</string>
     <string name="update_notification_title">Nouvelle version %1$s disponible</string>
-    <string name="update_notification_body">Appuyez pour télécharger et installer la mise à jour dans GPS Toggle.</string>
+    <string name="update_notification_body">Appuyez pour télécharger et installer la mise à jour dans AAToggles.</string>
     <string name="update_notification_action_install">Installer</string>
     <string name="update_notification_downloading_title">Téléchargement de %1$s…</string>
     <string name="update_notification_downloading_percent">%1$d %%</string>
@@ -117,7 +117,7 @@
     <string name="snackbar_toggle_failed">Échec de la modification : %1$s</string>
     <string name="snackbar_settings_unavailable">Impossible d\'ouvrir les paramètres.</string>
     <string name="snackbar_tile_added">Tuile ajoutée aux réglages rapides.</string>
-    <string name="snackbar_tile_already_added">La tuile GPS Toggle est déjà ajoutée.</string>
+    <string name="snackbar_tile_already_added">La tuile AAToggles est déjà ajoutée.</string>
     <string name="snackbar_tile_not_added">Ajout annulé ou indisponible.</string>
 
     <string name="mode_hint_on">Haute précision</string>

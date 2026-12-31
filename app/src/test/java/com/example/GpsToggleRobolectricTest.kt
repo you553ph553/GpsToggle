@@ -25,7 +25,8 @@ class GpsToggleRobolectricTest {
     @Test
     fun `app metadata, package name, and sdk targets match requirements`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        assertEquals("GPS Toggle", app.getString(R.string.app_name))
+        assertEquals("AAToggles", app.getString(R.string.app_name))
+        assertEquals("AAToggles", app.getString(R.string.tile_label))
         assertEquals("com.youssef.gpstoggle", app.packageName)
         assertEquals(28, app.applicationInfo.targetSdkVersion)
         assertEquals(26, app.applicationInfo.minSdkVersion)
@@ -91,6 +92,35 @@ class GpsToggleRobolectricTest {
         val perms = pkgInfo.requestedPermissions?.toSet().orEmpty()
         assertTrue(perms.contains("androidx.car.app.NAVIGATION_TEMPLATES"))
         assertTrue(perms.contains("androidx.car.app.ACCESS_SURFACE"))
+    }
+
+    @Test
+    fun `navigation template requires action strip and accepts APP_ICON without refresh button`() {
+        val mapActionStrip = androidx.car.app.model.ActionStrip.Builder()
+            .addAction(androidx.car.app.model.Action.PAN)
+            .build()
+
+        // Confirm omitting actionStrip crashes on Car App Library 1.7.0
+        var threwWithoutStrip = false
+        try {
+            androidx.car.app.navigation.model.NavigationTemplate.Builder()
+                .setMapActionStrip(mapActionStrip)
+                .build()
+        } catch (_: IllegalStateException) {
+            threwWithoutStrip = true
+        }
+        assertTrue(threwWithoutStrip)
+
+        // Confirm Action.APP_ICON is accepted cleanly as a minimal non-refresh action
+        val actionStripWithAppIcon = androidx.car.app.model.ActionStrip.Builder()
+            .addAction(androidx.car.app.model.Action.APP_ICON)
+            .build()
+        val template = androidx.car.app.navigation.model.NavigationTemplate.Builder()
+            .setActionStrip(actionStripWithAppIcon)
+            .setMapActionStrip(mapActionStrip)
+            .build()
+        assertEquals(1, template.actionStrip?.actions?.size)
+        assertEquals(androidx.car.app.model.Action.TYPE_APP_ICON, template.actionStrip?.actions?.first()?.type)
     }
 
     @Test
