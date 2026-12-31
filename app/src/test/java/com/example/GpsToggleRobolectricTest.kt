@@ -158,4 +158,45 @@ class GpsToggleRobolectricTest {
             assertFalse(composePath.isEmpty)
         }
     }
+
+    @Test
+    fun `in-app updater declares install permission, file provider, and validates apk urls`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val pm = app.packageManager
+
+        val pkgInfo = pm.getPackageInfo(
+            app.packageName,
+            PackageManager.GET_PERMISSIONS or PackageManager.GET_PROVIDERS,
+        )
+        val perms = pkgInfo.requestedPermissions?.toSet().orEmpty()
+        assertTrue(perms.contains(Manifest.permission.REQUEST_INSTALL_PACKAGES))
+
+        val provider = pkgInfo.providers?.firstOrNull {
+            it.authority == "com.youssef.gpstoggle.fileprovider"
+        }
+        assertTrue("Expected FileProvider authority com.youssef.gpstoggle.fileprovider", provider != null)
+        assertFalse(provider!!.exported)
+        assertTrue(provider.grantUriPermissions)
+
+        assertTrue(
+            UpdateChecker.isValidApkDownloadUrl(
+                "https://github.com/you553ph553/GpsToggle/releases/download/v1.2/GPS-Toggle-v1.2.apk"
+            )
+        )
+        assertFalse(
+            UpdateChecker.isValidApkDownloadUrl(
+                "http://github.com/you553ph553/GpsToggle/releases/download/v1.2/GPS-Toggle-v1.2.apk"
+            )
+        )
+        assertFalse(
+            UpdateChecker.isValidApkDownloadUrl(
+                "https://evil.example.com/you553ph553/GpsToggle/releases/download/v1.2/app.apk"
+            )
+        )
+        assertFalse(
+            UpdateChecker.isValidApkDownloadUrl(
+                "https://github.com/you553ph553/GpsToggle/releases/download/v1.2/notes.txt"
+            )
+        )
+    }
 }

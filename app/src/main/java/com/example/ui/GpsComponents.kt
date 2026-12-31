@@ -41,6 +41,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LocationOff
@@ -57,6 +58,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -182,10 +184,19 @@ fun PixelTopHeader(
 
 @Composable
 fun DiscreetUpdateBanner(
-    updateAvailable: UpdateCheckResult.UpdateAvailable,
-    onOpenRelease: () -> Unit,
+    updateState: UpdateCheckResult,
+    onInstallClick: (UpdateCheckResult.UpdateAvailable) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val versionTag = when (updateState) {
+        is UpdateCheckResult.UpdateAvailable -> updateState.versionTag
+        is UpdateCheckResult.Downloading -> updateState.versionTag
+        else -> return
+    }
+    val downloading = updateState as? UpdateCheckResult.Downloading
+    val available = updateState as? UpdateCheckResult.UpdateAvailable
+    val percent = ((downloading?.progress ?: 0f) * 100f).toInt().coerceIn(0, 100)
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -193,46 +204,91 @@ fun DiscreetUpdateBanner(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.tertiaryContainer,
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.tertiary),
-                contentAlignment = Alignment.Center,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.SystemUpdate,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiary,
-                    modifier = Modifier.size(20.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.tertiary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (downloading != null) {
+                            Icons.Rounded.Download
+                        } else {
+                            Icons.Rounded.SystemUpdate
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.update_banner_title, versionTag),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (downloading != null) {
+                            if (downloading.progress > 0f) {
+                                stringResource(R.string.update_downloading_progress, percent)
+                            } else {
+                                stringResource(R.string.update_downloading_indeterminate)
+                            }
+                        } else {
+                            stringResource(R.string.update_banner_desc)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (available != null) {
+                    Button(
+                        onClick = { onInstallClick(available) },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("update_banner_install_button"),
+                    ) {
+                        Text(stringResource(R.string.action_install))
+                    }
+                }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.update_banner_title, updateAvailable.versionTag),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-                Text(
-                    text = stringResource(R.string.update_banner_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Button(
-                onClick = onOpenRelease,
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                modifier = Modifier.testTag("update_banner_open_button"),
-            ) {
-                Text(stringResource(R.string.action_download))
+
+            if (downloading != null) {
+                if (downloading.progress > 0f) {
+                    LinearProgressIndicator(
+                        progress = { downloading.progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .testTag("update_banner_progress"),
+                        color = MaterialTheme.colorScheme.tertiary,
+                        trackColor = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.16f),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .testTag("update_banner_progress"),
+                        color = MaterialTheme.colorScheme.tertiary,
+                        trackColor = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.16f),
+                    )
+                }
             }
         }
     }
@@ -722,13 +778,26 @@ fun PixelUpdatesCard(
     appVersionName: String,
     updateState: UpdateCheckResult,
     onCheckNowClick: () -> Unit,
+    onInstallClick: (UpdateCheckResult.UpdateAvailable) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isChecking = updateState is UpdateCheckResult.Checking
+    val downloading = updateState as? UpdateCheckResult.Downloading
+    val available = updateState as? UpdateCheckResult.UpdateAvailable
+    val hasUpdateHighlight = available != null || downloading != null
+    val percent = ((downloading?.progress ?: 0f) * 100f).toInt().coerceIn(0, 100)
+
     val updateSubtitle = when (updateState) {
         is UpdateCheckResult.Checking -> stringResource(R.string.menu_update_subtitle_checking)
         is UpdateCheckResult.UpToDate -> stringResource(R.string.menu_update_subtitle_uptodate, appVersionName)
         is UpdateCheckResult.UpdateAvailable -> stringResource(R.string.menu_update_subtitle_available, updateState.versionTag)
+        is UpdateCheckResult.Downloading -> {
+            if (updateState.progress > 0f) {
+                stringResource(R.string.update_downloading_progress, percent)
+            } else {
+                stringResource(R.string.update_downloading_indeterminate)
+            }
+        }
         is UpdateCheckResult.Failed -> stringResource(R.string.snackbar_update_check_failed)
         UpdateCheckResult.Idle -> stringResource(R.string.menu_update_subtitle_default, appVersionName)
     }
@@ -764,7 +833,7 @@ fun PixelUpdatesCard(
                             .size(44.dp)
                             .clip(CircleShape)
                             .background(
-                                if (updateState is UpdateCheckResult.UpdateAvailable) {
+                                if (hasUpdateHighlight) {
                                     MaterialTheme.colorScheme.primaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.secondaryContainer
@@ -773,9 +842,13 @@ fun PixelUpdatesCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.SystemUpdate,
+                            imageVector = if (downloading != null) {
+                                Icons.Rounded.Download
+                            } else {
+                                Icons.Rounded.SystemUpdate
+                            },
                             contentDescription = null,
-                            tint = if (updateState is UpdateCheckResult.UpdateAvailable) {
+                            tint = if (hasUpdateHighlight) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
                                 MaterialTheme.colorScheme.onSecondaryContainer
@@ -805,28 +878,96 @@ fun PixelUpdatesCard(
                     }
                 }
 
-                Button(
-                    onClick = onCheckNowClick,
-                    enabled = !isChecking,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("check_update_now_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(
-                            if (isChecking) R.string.menu_update_subtitle_checking
-                            else R.string.action_check_now
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                if (downloading != null) {
+                    if (downloading.progress > 0f) {
+                        LinearProgressIndicator(
+                            progress = { downloading.progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .testTag("updates_card_progress"),
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .testTag("updates_card_progress"),
+                        )
+                    }
+                }
+
+                when {
+                    available != null -> {
+                        Button(
+                            onClick = { onInstallClick(available) },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("install_update_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.action_install),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    downloading != null -> {
+                        Button(
+                            onClick = {},
+                            enabled = false,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("downloading_update_button"),
+                        ) {
+                            Text(
+                                text = if (downloading.progress > 0f) {
+                                    stringResource(R.string.update_downloading_progress, percent)
+                                } else {
+                                    stringResource(R.string.update_downloading_indeterminate)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        Button(
+                            onClick = onCheckNowClick,
+                            enabled = !isChecking,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("check_update_now_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(
+                                    if (isChecking) R.string.menu_update_subtitle_checking
+                                    else R.string.action_check_now
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 data class GpsUiState(
     val mode: Int = LocationController.LOCATION_MODE_OFF,
@@ -39,6 +40,8 @@ data class GpsUiState(
 
 sealed interface GpsUiEvent {
     data class ShowMessage(val textResId: Int, val formatArg: String? = null) : GpsUiEvent
+    data class InstallApk(val apkFile: File) : GpsUiEvent
+    data class OpenBrowser(val url: String) : GpsUiEvent
 }
 
 class GpsToggleViewModel(application: Application) : AndroidViewModel(application) {
@@ -211,6 +214,7 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun checkForUpdates(silent: Boolean = false) {
+        if (_uiState.value.updateState is UpdateCheckResult.Downloading) return
         _uiState.update { it.copy(updateState = UpdateCheckResult.Checking) }
         viewModelScope.launch {
             val result = UpdateChecker.checkLatestRelease(
@@ -233,6 +237,51 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                     else -> Unit
                 }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(available: UpdateCheckResult.UpdateAvailable) {
+        if (_uiState.value.updateState is UpdateCheckResult.Downloading) return
+        val apkUrl = available.apkDownloadUrl
+        if (apkUrl.isNullOrBlank()) {
+            _events.tryEmit(GpsUiEvent.OpenBrowser(available.releaseUrl))
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                updateState = UpdateCheckResult.Downloading(
+                    versionTag = available.versionTag,
+                    progress = 0f,
+                    releaseUrl = available.releaseUrl,
+                    apkDownloadUrl = apkUrl,
+                )
+            )
+        }
+
+        viewModelScope.launch {
+            val apkFile = UpdateChecker.downloadApk(
+                context = appContext,
+                apkUrl = apkUrl,
+                onProgress = { progress ->
+                    _uiState.update { current ->
+                        val state = current.updateState
+                        if (state is UpdateCheckResult.Downloading) {
+                            current.copy(updateState = state.copy(progress = progress))
+                        } else {
+                            current
+                        }
+                    }
+                },
+            )
+
+            _uiState.update { it.copy(updateState = available) }
+
+            if (apkFile != null) {
+                _events.tryEmit(GpsUiEvent.InstallApk(apkFile))
+            } else {
+                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_update_download_failed))
             }
         }
     }

@@ -65,15 +65,21 @@
     <string name="menu_update_title">Mises à jour</string>
     <string name="menu_update_subtitle_default">Version %1$s · GitHub Releases</string>
     <string name="menu_update_subtitle_uptodate">Version %1$s · À jour</string>
-    <string name="menu_update_subtitle_available">Nouvelle version %1$s disponible</string>
+    <string name="menu_update_subtitle_available">Nouvelle version %1$s prête à installer</string>
     <string name="menu_update_subtitle_checking">Vérification en cours…</string>
     <string name="update_banner_title">Mise à jour %1$s disponible</string>
-    <string name="update_banner_desc">Une nouvelle version est prête sur GitHub Releases.</string>
+    <string name="update_banner_desc">Téléchargement et installation directs dans l\'application.</string>
+    <string name="update_downloading_progress">Téléchargement… %1$d %%</string>
+    <string name="update_downloading_indeterminate">Téléchargement…</string>
     <string name="action_download">Ouvrir</string>
+    <string name="action_install">Installer</string>
     <string name="action_check_now">Vérifier maintenant</string>
     <string name="snackbar_up_to_date">Vous utilisez déjà la dernière version (%1$s).</string>
     <string name="snackbar_update_check_failed">Vérification impossible pour le moment.</string>
     <string name="snackbar_update_link_unavailable">Impossible d\'ouvrir la page de mise à jour.</string>
+    <string name="snackbar_update_download_failed">Échec du téléchargement de la mise à jour.</string>
+    <string name="snackbar_install_permission_needed">Autorisez l\'installation depuis cette source, puis appuyez sur Installer.</string>
+    <string name="snackbar_install_launch_failed">Impossible de lancer l\'installateur Android.</string>
 
     <string name="car_status_on">Activé</string>
     <string name="car_status_off">Désactivé</string>

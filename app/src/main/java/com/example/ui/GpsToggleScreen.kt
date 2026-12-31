@@ -68,11 +68,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ApkInstallLaunchResult
 import com.example.GpsToggleViewModel
 import com.example.GpsUiEvent
 import com.example.GpsUiState
 import com.example.R
 import com.example.UpdateCheckResult
+import com.example.UpdateChecker
 
 enum class HomeTab {
     TOGGLES,
@@ -105,6 +107,16 @@ fun GpsToggleScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val openReleaseUrl: (String) -> Unit = { url ->
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            viewModel.emitMessage(R.string.snackbar_update_link_unavailable)
+        }
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -120,6 +132,28 @@ fun GpsToggleScreen(
                         duration = SnackbarDuration.Short,
                     )
                 }
+
+                is GpsUiEvent.InstallApk -> {
+                    when (UpdateChecker.launchApkInstaller(context, event.apkFile)) {
+                        ApkInstallLaunchResult.Launched -> Unit
+                        ApkInstallLaunchResult.PermissionRequired -> {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                message = context.getString(R.string.snackbar_install_permission_needed),
+                                duration = SnackbarDuration.Long,
+                            )
+                        }
+                        ApkInstallLaunchResult.Failed -> {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                message = context.getString(R.string.snackbar_install_launch_failed),
+                                duration = SnackbarDuration.Short,
+                            )
+                        }
+                    }
+                }
+
+                is GpsUiEvent.OpenBrowser -> openReleaseUrl(event.url)
             }
         }
     }
@@ -133,16 +167,6 @@ fun GpsToggleScreen(
             )
         )
         viewModel.onCommandCopied()
-    }
-
-    val openReleaseUrl: (String) -> Unit = { url ->
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-        } catch (_: Exception) {
-            viewModel.emitMessage(R.string.snackbar_update_link_unavailable)
-        }
     }
 
     // Material You inspired soft tonal backdrop derived directly from the phone's theme.
@@ -281,7 +305,7 @@ fun GpsToggleScreen(
                                     onGpsClick = viewModel::onToggleClicked,
                                     onWifiClick = viewModel::onWifiClicked,
                                     onBluetoothClick = viewModel::onBluetoothClicked,
-                                    onOpenRelease = openReleaseUrl,
+                                    onInstallClick = viewModel::downloadAndInstallUpdate,
                                 )
 
                                 HomeTab.SETTINGS -> SettingsTabContent(
@@ -292,7 +316,7 @@ fun GpsToggleScreen(
                                     onRecheckPermission = { viewModel.refreshStatus(notifyPermissionCheck = true) },
                                     onToggleCommandVisibility = viewModel::toggleCommandVisibilityWhenGranted,
                                     onCheckUpdatesClick = { viewModel.checkForUpdates(silent = false) },
-                                    onOpenRelease = openReleaseUrl,
+                                    onInstallClick = viewModel::downloadAndInstallUpdate,
                                 )
                             }
                         }
@@ -310,8 +334,11 @@ private fun TogglesTabContent(
     onGpsClick: () -> Unit,
     onWifiClick: () -> Unit,
     onBluetoothClick: () -> Unit,
-    onOpenRelease: (String) -> Unit,
+    onInstallClick: (UpdateCheckResult.UpdateAvailable) -> Unit,
 ) {
+    val showBanner = uiState.updateState is UpdateCheckResult.UpdateAvailable ||
+        uiState.updateState is UpdateCheckResult.Downloading
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -326,17 +353,14 @@ private fun TogglesTabContent(
         )
 
         AnimatedVisibility(
-            visible = uiState.updateState is UpdateCheckResult.UpdateAvailable,
+            visible = showBanner,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
-            val available = uiState.updateState as? UpdateCheckResult.UpdateAvailable
-            if (available != null) {
-                DiscreetUpdateBanner(
-                    updateAvailable = available,
-                    onOpenRelease = { onOpenRelease(available.releaseUrl) },
-                )
-            }
+            DiscreetUpdateBanner(
+                updateState = uiState.updateState,
+                onInstallClick = onInstallClick,
+            )
         }
 
         ExpressiveTogglesGrid(
@@ -360,8 +384,11 @@ private fun SettingsTabContent(
     onRecheckPermission: () -> Unit,
     onToggleCommandVisibility: () -> Unit,
     onCheckUpdatesClick: () -> Unit,
-    onOpenRelease: (String) -> Unit,
+    onInstallClick: (UpdateCheckResult.UpdateAvailable) -> Unit,
 ) {
+    val showBanner = uiState.updateState is UpdateCheckResult.UpdateAvailable ||
+        uiState.updateState is UpdateCheckResult.Downloading
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -376,17 +403,14 @@ private fun SettingsTabContent(
         )
 
         AnimatedVisibility(
-            visible = uiState.updateState is UpdateCheckResult.UpdateAvailable,
+            visible = showBanner,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
-            val available = uiState.updateState as? UpdateCheckResult.UpdateAvailable
-            if (available != null) {
-                DiscreetUpdateBanner(
-                    updateAvailable = available,
-                    onOpenRelease = { onOpenRelease(available.releaseUrl) },
-                )
-            }
+            DiscreetUpdateBanner(
+                updateState = uiState.updateState,
+                onInstallClick = onInstallClick,
+            )
         }
 
         TileZoomCard(
@@ -407,6 +431,7 @@ private fun SettingsTabContent(
             appVersionName = uiState.appVersionName,
             updateState = uiState.updateState,
             onCheckNowClick = onCheckUpdatesClick,
+            onInstallClick = onInstallClick,
         )
 
         PixelFooter(
