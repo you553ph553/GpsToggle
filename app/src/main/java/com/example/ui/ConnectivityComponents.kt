@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,11 +62,10 @@ import com.example.TogglePhase
 import com.example.ui.theme.LocalPixelColors
 
 /**
- * Phone-side Material You Expressive toggles mirroring the Android Auto shapes:
- * - GPS: 12-lobe scalloped cookie when ON / ADB warning, smooth circle when OFF
- * - Wi-Fi: 4-lobe organic clover when ON, smooth circle when OFF
- * - Bluetooth: 8-lobe soft flower when ON, smooth circle when OFF
- * Smoothly morphs with spring physics and uses dynamic Pixel Material You colors + Google Sans Flex.
+ * Phone-side Material You Expressive toggles in a 2x2 grid mirroring Android Auto:
+ * - Row 1: GPS (12-lobe cookie) | Wi-Fi (4-lobe clover)
+ * - Row 2: Bluetooth (8-lobe flower) | Données mobiles (6-lobe soft hexagon)
+ * Each button smoothly morphs to a clean circle when OFF.
  */
 @Composable
 fun ExpressiveTogglesGrid(
@@ -74,10 +74,10 @@ fun ExpressiveTogglesGrid(
     onGpsClick: () -> Unit,
     onWifiClick: () -> Unit,
     onBluetoothClick: () -> Unit,
+    onMobileDataClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val clampedZoom = zoom.coerceIn(0.8f, 1.5f)
-    val gap = (14f * clampedZoom).coerceIn(10f, 18f).dp
 
     val modeHintRes = when (uiState.mode) {
         LocationController.LOCATION_MODE_OFF -> R.string.mode_hint_off
@@ -115,6 +115,21 @@ fun ExpressiveTogglesGrid(
         TogglePhase.UNAVAILABLE -> stringResource(R.string.toggle_state_unavailable)
     }
 
+    val dataActive = uiState.connectivity.isMobileDataEnabled ||
+        uiState.connectivity.mobileDataPhase == TogglePhase.TURNING_ON
+    val dataWarning = uiState.connectivity.isMobileDataAvailable && !uiState.hasWriteSecureSettings
+    val dataBadge = when {
+        dataWarning -> stringResource(R.string.badge_adb)
+        uiState.connectivity.mobileDataPhase == TogglePhase.ON -> stringResource(R.string.badge_on)
+        uiState.connectivity.mobileDataPhase == TogglePhase.OFF -> stringResource(R.string.badge_off)
+        uiState.connectivity.mobileDataPhase == TogglePhase.TURNING_ON ||
+            uiState.connectivity.mobileDataPhase == TogglePhase.TURNING_OFF -> stringResource(R.string.badge_turning)
+        else -> stringResource(R.string.car_status_unavailable)
+    }
+
+    val colGap = (16f * clampedZoom).coerceIn(12f, 22f).dp
+    val rowGap = (22f * clampedZoom).coerceIn(16f, 28f).dp
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(36.dp),
@@ -123,68 +138,93 @@ fun ExpressiveTogglesGrid(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 28.dp),
+                .padding(horizontal = 18.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            // Centered showcase row mirroring the exact 3 Material You Expressive shapes
+            // Centered 2x2 Material You Expressive grid mirroring Android Auto
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val perSlotMax = ((maxWidth - gap * 2f) / 3f).coerceAtLeast(78.dp)
-                val targetSize = (104f * clampedZoom).dp
+                val perSlotMax = ((maxWidth - colGap) / 2f).coerceAtLeast(88.dp)
+                val targetSize = (116f * clampedZoom).dp
                 val shapeSize = if (targetSize < perSlotMax) targetSize else perSlotMax
 
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.Top,
+                    verticalArrangement = Arrangement.spacedBy(rowGap),
                 ) {
-                    ExpressiveShapeToggleItem(
-                        title = "${stringResource(R.string.toggle_gps_short)} $gpsBadge",
-                        icon = Icons.Outlined.LocationOn,
-                        iconScale = 0.43f,
-                        shapeKind = ExpressiveButtonShape.GPS_COOKIE_12,
-                        shapeSize = shapeSize,
-                        isActive = uiState.isEnabled,
-                        isWarning = !uiState.hasWriteSecureSettings,
-                        contentDesc = stringResource(
-                            when {
-                                !uiState.hasWriteSecureSettings -> R.string.toggle_content_desc_locked
-                                uiState.isEnabled -> R.string.toggle_content_desc_on
-                                else -> R.string.toggle_content_desc_off
-                            }
-                        ),
-                        testTag = "gps_toggle_button",
-                        onClick = onGpsClick,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(colGap),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        ExpressiveShapeToggleItem(
+                            title = "${stringResource(R.string.toggle_gps_short)} $gpsBadge",
+                            icon = Icons.Outlined.LocationOn,
+                            iconScale = 0.43f,
+                            shapeKind = ExpressiveButtonShape.GPS_COOKIE_12,
+                            shapeSize = shapeSize,
+                            isActive = uiState.isEnabled,
+                            isWarning = !uiState.hasWriteSecureSettings,
+                            contentDesc = stringResource(
+                                when {
+                                    !uiState.hasWriteSecureSettings -> R.string.toggle_content_desc_locked
+                                    uiState.isEnabled -> R.string.toggle_content_desc_on
+                                    else -> R.string.toggle_content_desc_off
+                                }
+                            ),
+                            testTag = "gps_toggle_button",
+                            onClick = onGpsClick,
+                            modifier = Modifier.weight(1f),
+                        )
 
-                    ExpressiveShapeToggleItem(
-                        title = "${stringResource(R.string.toggle_wifi_title)} $wifiBadge",
-                        icon = Icons.Rounded.Wifi,
-                        iconScale = 0.39f,
-                        shapeKind = ExpressiveButtonShape.WIFI_CLOVER_4,
-                        shapeSize = shapeSize,
-                        isActive = wifiActive,
-                        isWarning = false,
-                        contentDesc = stringResource(R.string.toggle_wifi_content_desc),
-                        testTag = "wifi_toggle_button",
-                        onClick = onWifiClick,
-                        modifier = Modifier.weight(1f),
-                    )
+                        ExpressiveShapeToggleItem(
+                            title = "${stringResource(R.string.toggle_wifi_title)} $wifiBadge",
+                            icon = Icons.Rounded.Wifi,
+                            iconScale = 0.39f,
+                            shapeKind = ExpressiveButtonShape.WIFI_CLOVER_4,
+                            shapeSize = shapeSize,
+                            isActive = wifiActive,
+                            isWarning = false,
+                            contentDesc = stringResource(R.string.toggle_wifi_content_desc),
+                            testTag = "wifi_toggle_button",
+                            onClick = onWifiClick,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
 
-                    ExpressiveShapeToggleItem(
-                        title = "${stringResource(R.string.toggle_bluetooth_title)} $btBadge",
-                        icon = Icons.Rounded.Bluetooth,
-                        iconScale = 0.41f,
-                        shapeKind = ExpressiveButtonShape.BT_FLOWER_8,
-                        shapeSize = shapeSize,
-                        isActive = btActive,
-                        isWarning = false,
-                        contentDesc = stringResource(R.string.toggle_bt_content_desc),
-                        testTag = "bluetooth_toggle_button",
-                        onClick = onBluetoothClick,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(colGap),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        ExpressiveShapeToggleItem(
+                            title = "${stringResource(R.string.toggle_bluetooth_title)} $btBadge",
+                            icon = Icons.Rounded.Bluetooth,
+                            iconScale = 0.41f,
+                            shapeKind = ExpressiveButtonShape.BT_FLOWER_8,
+                            shapeSize = shapeSize,
+                            isActive = btActive,
+                            isWarning = false,
+                            contentDesc = stringResource(R.string.toggle_bt_content_desc),
+                            testTag = "bluetooth_toggle_button",
+                            onClick = onBluetoothClick,
+                            modifier = Modifier.weight(1f),
+                        )
+
+                        ExpressiveShapeToggleItem(
+                            title = "${stringResource(R.string.toggle_data_title)} $dataBadge",
+                            icon = Icons.Rounded.SwapVert,
+                            iconScale = 0.44f,
+                            shapeKind = ExpressiveButtonShape.DATA_HEX_6,
+                            shapeSize = shapeSize,
+                            isActive = dataActive,
+                            isWarning = dataWarning,
+                            contentDesc = stringResource(R.string.toggle_data_content_desc),
+                            testTag = "mobile_data_toggle_button",
+                            onClick = onMobileDataClick,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
 

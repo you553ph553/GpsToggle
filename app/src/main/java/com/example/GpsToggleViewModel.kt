@@ -192,6 +192,35 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun onMobileDataClicked() {
+        val result = ConnectivityController.toggleMobileData(appContext)
+        refreshStatus()
+
+        when (result) {
+            is MobileDataToggleResult.Success -> {
+                scheduleRealStateSync()
+                val res = if (result.isEnabled) {
+                    R.string.snackbar_data_enabled
+                } else {
+                    R.string.snackbar_data_disabled
+                }
+                _events.tryEmit(GpsUiEvent.ShowMessage(res))
+            }
+
+            MobileDataToggleResult.PermissionMissing -> {
+                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_permission_still_missing))
+            }
+
+            MobileDataToggleResult.Failed -> {
+                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_data_failed))
+            }
+
+            MobileDataToggleResult.Unavailable -> {
+                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_data_unavailable))
+            }
+        }
+    }
+
     private fun scheduleRealStateSync() {
         viewModelScope.launch {
             delay(650)
@@ -361,6 +390,11 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
         try {
             appContext.contentResolver.registerContentObserver(
                 LocationController.locationModeUri(),
+                false,
+                locationObserver,
+            )
+            appContext.contentResolver.registerContentObserver(
+                ConnectivityController.mobileDataUri(),
                 false,
                 locationObserver,
             )

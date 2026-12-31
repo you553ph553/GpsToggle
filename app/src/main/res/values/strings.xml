@@ -14,6 +14,7 @@
     <string name="toggle_gps_short">GPS</string>
     <string name="toggle_bluetooth_title">Bluetooth</string>
     <string name="toggle_wifi_title">Wi-Fi</string>
+    <string name="toggle_data_title">Données</string>
     <string name="toggle_state_on">Activé</string>
     <string name="toggle_state_off">Désactivé</string>
     <string name="toggle_state_turning_on">Activation…</string>
@@ -25,6 +26,7 @@
     <string name="badge_turning">…</string>
     <string name="toggle_bt_content_desc">Basculer le Bluetooth</string>
     <string name="toggle_wifi_content_desc">Basculer le Wi-Fi</string>
+    <string name="toggle_data_content_desc">Basculer les données mobiles</string>
 
     <string name="status_location_on">Localisation activée</string>
     <string name="status_location_off">Localisation désactivée</string>
@@ -100,6 +102,7 @@
     <string name="car_toast_permission_missing">Permission WRITE_SECURE_SETTINGS manquante</string>
     <string name="car_toast_bt_unavailable">Bluetooth indisponible</string>
     <string name="car_toast_wifi_unavailable">Wi-Fi indisponible</string>
+    <string name="car_toast_data_unavailable">Données mobiles indisponibles</string>
     <string name="car_contact_title">Contact</string>
     <string name="car_contact_instructions">Contactez le développeur pour vos propositions</string>
     <string name="car_contact_email">abboubi.youssef.de@gmail.com</string>
@@ -115,6 +118,10 @@
     <string name="snackbar_wifi_disabling">Désactivation du Wi-Fi…</string>
     <string name="snackbar_wifi_failed">Impossible de basculer le Wi-Fi.</string>
     <string name="snackbar_wifi_unavailable">Wi-Fi indisponible sur cet appareil.</string>
+    <string name="snackbar_data_enabled">Données mobiles activées.</string>
+    <string name="snackbar_data_disabled">Données mobiles désactivées.</string>
+    <string name="snackbar_data_failed">Modification des données mobiles bloquée par Android.</string>
+    <string name="snackbar_data_unavailable">Données mobiles indisponibles sur cet appareil.</string>
     <string name="snackbar_permission_granted">Permission WRITE_SECURE_SETTINGS accordée.</string>
     <string name="snackbar_permission_still_missing">Permission toujours manquante. Exécutez la commande ADB.</string>
     <string name="snackbar_toggle_failed">Échec de la modification : %1$s</string>

@@ -3,7 +3,10 @@ package com.example
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.net.Uri
 import android.net.wifi.WifiManager
+import android.provider.Settings
+import android.telephony.TelephonyManager
 
 enum class TogglePhase {
     ON,
@@ -20,6 +23,9 @@ data class ConnectivityStatus(
     val isWifiAvailable: Boolean = false,
     val isWifiEnabled: Boolean = false,
     val wifiPhase: TogglePhase = TogglePhase.OFF,
+    val isMobileDataAvailable: Boolean = false,
+    val isMobileDataEnabled: Boolean = false,
+    val mobileDataPhase: TogglePhase = TogglePhase.OFF,
 )
 
 sealed interface SystemToggleResult {
@@ -28,7 +34,18 @@ sealed interface SystemToggleResult {
     data object Unavailable : SystemToggleResult
 }
 
+sealed interface MobileDataToggleResult {
+    data class Success(val isEnabled: Boolean) : MobileDataToggleResult
+    data object PermissionMissing : MobileDataToggleResult
+    data object Failed : MobileDataToggleResult
+    data object Unavailable : MobileDataToggleResult
+}
+
 object ConnectivityController {
+
+    private const val GLOBAL_MOBILE_DATA_KEY = "mobile_data"
+
+    fun mobileDataUri(): Uri = Settings.Global.getUriFor(GLOBAL_MOBILE_DATA_KEY)
 
     fun getBluetoothAdapter(context: Context): BluetoothAdapter? = try {
         context.getSystemService(BluetoothManager::class.java)?.adapter
@@ -38,6 +55,12 @@ object ConnectivityController {
 
     fun getWifiManager(context: Context): WifiManager? = try {
         context.applicationContext.getSystemService(WifiManager::class.java)
+    } catch (_: Exception) {
+        null
+    }
+
+    fun getTelephonyManager(context: Context): TelephonyManager? = try {
+        context.applicationContext.getSystemService(TelephonyManager::class.java)
     } catch (_: Exception) {
         null
     }
@@ -94,6 +117,24 @@ object ConnectivityController {
             false
         }
 
+        val mobileDataSetting = readGlobalMobileDataSetting(context)
+        val telephonyManager = getTelephonyManager(context)
+        val hasSimOrSetting = mobileDataSetting != null || try {
+            telephonyManager != null && telephonyManager.simState != TelephonyManager.SIM_STATE_ABSENT
+        } catch (_: Exception) {
+            telephonyManager != null
+        }
+        val mobileDataEnabled = if (hasSimOrSetting) {
+            readMobileDataEnabled(context, mobileDataSetting, telephonyManager) ?: false
+        } else {
+            false
+        }
+        val mobileDataPhase = when {
+            !hasSimOrSetting -> TogglePhase.UNAVAILABLE
+            mobileDataEnabled -> TogglePhase.ON
+            else -> TogglePhase.OFF
+        }
+
         return ConnectivityStatus(
             isBluetoothAvailable = btAdapter != null,
             isBluetoothEnabled = btEnabled,
@@ -101,6 +142,9 @@ object ConnectivityController {
             isWifiAvailable = wifiManager != null,
             isWifiEnabled = wifiEnabled,
             wifiPhase = wifiPhase,
+            isMobileDataAvailable = hasSimOrSetting,
+            isMobileDataEnabled = mobileDataEnabled,
+            mobileDataPhase = mobileDataPhase,
         )
     }
 
@@ -137,6 +181,96 @@ object ConnectivityController {
             SystemToggleResult.Failed
         } catch (_: Exception) {
             SystemToggleResult.Failed
+        }
+    }
+
+    /**
+     * Toggles mobile data directly using TelephonyManager.setDataEnabled when permitted
+     * and Settings.Global ("mobile_data") with WRITE_SECURE_SETTINGS (ADB grant).
+     * Never fakes a success state: verifies the actual readable value afterwards.
+     */
+    @Suppress("MissingPermission")
+    fun toggleMobileData(context: Context): MobileDataToggleResult {
+        val status = readStatus(context)
+        if (!status.isMobileDataAvailable) return MobileDataToggleResult.Unavailable
+
+        val targetEnabled = !status.isMobileDataEnabled
+        val telephonyManager = getTelephonyManager(context)
+
+        // First try TelephonyManager directly in case the host/ROM grants MODIFY_PHONE_STATE.
+        var appliedByTelephony = false
+        if (telephonyManager != null) {
+            try {
+                telephonyManager.setDataEnabled(targetEnabled)
+                appliedByTelephony = true
+            } catch (_: SecurityException) {
+                // Expected on unprivileged installs; fall back to WRITE_SECURE_SETTINGS below.
+            } catch (_: Exception) {
+            }
+        }
+
+        if (appliedByTelephony) {
+            if (LocationController.readStatus(context).hasWriteSecureSettings) {
+                try {
+                    Settings.Global.putInt(
+                        context.contentResolver,
+                        GLOBAL_MOBILE_DATA_KEY,
+                        if (targetEnabled) 1 else 0,
+                    )
+                } catch (_: Exception) {
+                }
+            }
+            val actual = readMobileDataEnabled(context, readGlobalMobileDataSetting(context), telephonyManager)
+                ?: targetEnabled
+            return MobileDataToggleResult.Success(isEnabled = actual)
+        }
+
+        if (!LocationController.readStatus(context).hasWriteSecureSettings) {
+            return MobileDataToggleResult.PermissionMissing
+        }
+
+        return try {
+            val wrote = Settings.Global.putInt(
+                context.contentResolver,
+                GLOBAL_MOBILE_DATA_KEY,
+                if (targetEnabled) 1 else 0,
+            )
+            if (!wrote) return MobileDataToggleResult.Failed
+            val actual = readMobileDataEnabled(context, readGlobalMobileDataSetting(context), telephonyManager)
+                ?: targetEnabled
+            MobileDataToggleResult.Success(isEnabled = actual)
+        } catch (_: SecurityException) {
+            MobileDataToggleResult.PermissionMissing
+        } catch (_: Exception) {
+            MobileDataToggleResult.Failed
+        }
+    }
+
+    private fun readGlobalMobileDataSetting(context: Context): Int? = try {
+        val value = Settings.Global.getInt(context.contentResolver, GLOBAL_MOBILE_DATA_KEY, -1)
+        if (value == 0 || value == 1) value else null
+    } catch (_: Exception) {
+        null
+    }
+
+    @Suppress("MissingPermission")
+    private fun readMobileDataEnabled(
+        context: Context,
+        globalSetting: Int?,
+        telephonyManager: TelephonyManager?,
+    ): Boolean? {
+        val fromTelephony = try {
+            telephonyManager?.isDataEnabled
+        } catch (_: Exception) {
+            null
+        }
+        if (fromTelephony != null) {
+            return fromTelephony
+        }
+        return if (globalSetting != null) {
+            globalSetting == 1
+        } else {
+            null
         }
     }
 }

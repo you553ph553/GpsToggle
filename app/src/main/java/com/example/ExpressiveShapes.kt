@@ -13,10 +13,11 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Defines the three signature Material You Expressive button silhouettes:
+ * Defines the four signature Material You Expressive button silhouettes:
  * - GPS: 12-lobe scalloped cookie
  * - Wi-Fi: 4-lobe organic clover
  * - Bluetooth: 8-lobe soft flower
+ * - Mobile Data: 6-lobe soft scalloped hexagon
  * All smoothly morph from/to a pure circle via [morph] in 0f..1f.
  */
 enum class ExpressiveButtonShape(
@@ -27,6 +28,7 @@ enum class ExpressiveButtonShape(
     GPS_COOKIE_12(lobes = 12, maxAmplitude = 0.072f, minBaseScale = 0.928f),
     WIFI_CLOVER_4(lobes = 4, maxAmplitude = 0.165f, minBaseScale = 0.835f),
     BT_FLOWER_8(lobes = 8, maxAmplitude = 0.088f, minBaseScale = 0.912f),
+    DATA_HEX_6(lobes = 6, maxAmplitude = 0.105f, minBaseScale = 0.895f),
     ;
 
     fun buildAndroidPath(

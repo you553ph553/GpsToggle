@@ -42,6 +42,7 @@ enum class CarTileId {
     GPS,
     WIFI,
     BLUETOOTH,
+    MOBILE_DATA,
 }
 
 private data class CarHitZone(
@@ -58,9 +59,9 @@ private data class CarTileSpec(
 )
 
 /**
- * Renders the 3 Material You Expressive toggles (GPS 12-lobe cookie, Wi-Fi 4-lobe clover,
- * Bluetooth 8-lobe flower when ON; clean circle when OFF) directly on the Android Auto Surface
- * inside NavigationTemplate, centered within onVisibleAreaChanged with bold labels below.
+ * Renders the 4 Material You Expressive toggles in a centered 2x2 grid
+ * (GPS 12-lobe cookie, Wi-Fi 4-lobe clover, Bluetooth 8-lobe flower, Mobile Data 6-lobe hexagon
+ * when ON; clean circle when OFF) directly on the Android Auto Surface inside NavigationTemplate.
  */
 class CarSurfaceRenderer(
     private val carContext: CarContext,
@@ -164,6 +165,7 @@ class CarSurfaceRenderer(
             CarTileId.GPS -> handleGpsToggle()
             CarTileId.WIFI -> handleWifiToggle()
             CarTileId.BLUETOOTH -> handleBluetoothToggle()
+            CarTileId.MOBILE_DATA -> handleMobileDataToggle()
         }
     }
 
@@ -189,6 +191,21 @@ class CarSurfaceRenderer(
             }
             SystemToggleResult.Failed -> R.string.snackbar_wifi_failed
             SystemToggleResult.Unavailable -> R.string.car_toast_wifi_unavailable
+        }
+        CarToast.makeText(carContext, carContext.getString(msgRes), CarToast.LENGTH_SHORT).show()
+        drawSurface()
+    }
+
+    private fun handleMobileDataToggle() {
+        val result = ConnectivityController.toggleMobileData(carContext)
+        val msgRes = when (result) {
+            is MobileDataToggleResult.Success -> {
+                scheduleDelayedRedraw()
+                if (result.isEnabled) R.string.snackbar_data_enabled else R.string.snackbar_data_disabled
+            }
+            MobileDataToggleResult.PermissionMissing -> R.string.car_toast_permission_missing
+            MobileDataToggleResult.Failed -> R.string.snackbar_data_failed
+            MobileDataToggleResult.Unavailable -> R.string.car_toast_data_unavailable
         }
         CarToast.makeText(carContext, carContext.getString(msgRes), CarToast.LENGTH_SHORT).show()
         drawSurface()
@@ -266,40 +283,47 @@ class CarSurfaceRenderer(
 
         val tiles = buildTileSpecs()
 
-        // Responsive sizing scaled by user zoom (80% - 150%) and safely fitted inside visibleArea.
+        // Responsive 2x2 grid sizing scaled by user zoom (80% - 150%) and fitted inside visibleArea.
         val zoom = currentAppearance.tileZoom.coerceIn(
             AppearancePreferences.MIN_ZOOM,
             AppearancePreferences.MAX_ZOOM,
         )
-        val baseDiameter = min(safeRect.width() / 3.65f, safeRect.height() * 0.56f).coerceAtLeast(92f)
+        val baseDiameter = min(safeRect.width() / 4.2f, safeRect.height() * 0.34f).coerceAtLeast(72f)
         var diameter = baseDiameter * zoom
-        var gap = (baseDiameter * 0.22f * zoom).coerceAtLeast(18f)
-        var labelGap = (diameter * 0.16f).coerceAtLeast(12f)
-        var labelTextSize = (diameter * 0.155f).coerceAtLeast(16f)
+        var colGap = (baseDiameter * 0.50f * zoom).coerceAtLeast(24f)
+        var rowGap = (baseDiameter * 0.24f * zoom).coerceAtLeast(16f)
+        var labelGap = (diameter * 0.14f).coerceAtLeast(10f)
+        var labelTextSize = (diameter * 0.175f).coerceAtLeast(14f)
 
-        val rawClusterW = diameter * 3f + gap * 2f
-        val rawClusterH = diameter + labelGap + labelTextSize * 1.25f
-        val maxClusterW = safeRect.width() * 0.90f
-        val maxClusterH = safeRect.height() * 0.84f
+        val cellH = diameter + labelGap + labelTextSize * 1.25f
+        val rawClusterW = diameter * 2f + colGap
+        val rawClusterH = cellH * 2f + rowGap
+        val maxClusterW = safeRect.width() * 0.88f
+        val maxClusterH = safeRect.height() * 0.88f
 
         val fitScale = min(
             if (rawClusterW > maxClusterW) maxClusterW / rawClusterW else 1f,
             if (rawClusterH > maxClusterH) maxClusterH / rawClusterH else 1f,
         )
         diameter *= fitScale
-        gap *= fitScale
+        colGap *= fitScale
+        rowGap *= fitScale
         labelGap *= fitScale
         labelTextSize *= fitScale
 
         val radius = diameter / 2f
-        val totalW = diameter * 3f + gap * 2f
-        val totalH = diameter + labelGap + labelTextSize * 1.2f
+        val fittedCellH = diameter + labelGap + labelTextSize * 1.22f
+        val totalW = diameter * 2f + colGap
+        val totalH = fittedCellH * 2f + rowGap
         val startX = safeRect.centerX() - totalW / 2f
-        val shapeCenterY = safeRect.centerY() - totalH / 2f + radius
+        val startY = safeRect.centerY() - totalH / 2f
 
         val newZones = mutableMapOf<CarTileId, CarHitZone>()
         tiles.forEachIndexed { index, spec ->
-            val cx = startX + radius + index * (diameter + gap)
+            val col = index % 2
+            val row = index / 2
+            val cx = startX + radius + col * (diameter + colGap)
+            val shapeCenterY = startY + radius + row * (fittedCellH + rowGap)
             val isPressed = pressedTileId == spec.id
             val drawRadius = if (isPressed) radius * 0.93f else radius
 
@@ -377,7 +401,26 @@ class CarSurfaceRenderer(
             isWarning = false,
         )
 
-        return listOf(gpsTile, wifiTile, btTile)
+        val dataWarning = conn.isMobileDataAvailable && !loc.hasWriteSecureSettings
+        val dataActive = conn.isMobileDataEnabled || conn.mobileDataPhase == TogglePhase.TURNING_ON
+        val dataState = when {
+            dataWarning -> carContext.getString(R.string.badge_adb)
+            conn.mobileDataPhase == TogglePhase.ON -> carContext.getString(R.string.badge_on)
+            conn.mobileDataPhase == TogglePhase.OFF -> carContext.getString(R.string.badge_off)
+            conn.mobileDataPhase == TogglePhase.TURNING_ON ||
+                conn.mobileDataPhase == TogglePhase.TURNING_OFF -> carContext.getString(R.string.badge_turning)
+            else -> carContext.getString(R.string.car_status_unavailable)
+        }
+        val dataTile = CarTileSpec(
+            id = CarTileId.MOBILE_DATA,
+            shapeKind = ExpressiveButtonShape.DATA_HEX_6,
+            labelText = "${carContext.getString(R.string.toggle_data_title)} $dataState",
+            iconRes = R.drawable.ic_mobile_data,
+            isActive = dataActive,
+            isWarning = dataWarning,
+        )
+
+        return listOf(gpsTile, wifiTile, btTile, dataTile)
     }
 
     private fun drawExpressiveButton(
@@ -436,6 +479,7 @@ class CarSurfaceRenderer(
             CarTileId.GPS -> 0.80f
             CarTileId.WIFI -> 0.72f
             CarTileId.BLUETOOTH -> 0.78f
+            CarTileId.MOBILE_DATA -> 0.80f
         }
         val iconSize = (radius * iconScale).toInt()
         val drawable = ContextCompat.getDrawable(carContext, spec.iconRes)?.mutate()
@@ -473,6 +517,11 @@ class CarSurfaceRenderer(
             try {
                 carContext.contentResolver.registerContentObserver(
                     LocationController.locationModeUri(),
+                    false,
+                    observer,
+                )
+                carContext.contentResolver.registerContentObserver(
+                    ConnectivityController.mobileDataUri(),
                     false,
                     observer,
                 )

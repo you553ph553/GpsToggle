@@ -332,6 +332,7 @@ fun GpsToggleScreen(
                                     onGpsClick = viewModel::onToggleClicked,
                                     onWifiClick = viewModel::onWifiClicked,
                                     onBluetoothClick = viewModel::onBluetoothClicked,
+                                    onMobileDataClick = viewModel::onMobileDataClicked,
                                     onInstallClick = viewModel::downloadAndInstallUpdate,
                                 )
 
@@ -361,6 +362,7 @@ private fun TogglesTabContent(
     onGpsClick: () -> Unit,
     onWifiClick: () -> Unit,
     onBluetoothClick: () -> Unit,
+    onMobileDataClick: () -> Unit,
     onInstallClick: (UpdateCheckResult.UpdateAvailable) -> Unit,
 ) {
     val showBanner = uiState.updateState is UpdateCheckResult.UpdateAvailable ||
@@ -396,6 +398,7 @@ private fun TogglesTabContent(
             onGpsClick = onGpsClick,
             onWifiClick = onWifiClick,
             onBluetoothClick = onBluetoothClick,
+            onMobileDataClick = onMobileDataClick,
         )
 
         Spacer(modifier = Modifier.height(6.dp))

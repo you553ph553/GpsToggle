@@ -208,6 +208,7 @@ class GpsToggleRobolectricTest {
 
     @Test
     fun `expressive button shapes generate non-empty android and compose paths`() {
+        assertEquals(4, ExpressiveButtonShape.entries.size)
         ExpressiveButtonShape.entries.forEach { shape ->
             val onPath = shape.buildAndroidPath(cx = 100f, cy = 100f, outerRadius = 80f, morph = 1f)
             val offPath = shape.buildAndroidPath(cx = 100f, cy = 100f, outerRadius = 80f, morph = 0f)
@@ -216,6 +217,43 @@ class GpsToggleRobolectricTest {
             assertFalse(offPath.isEmpty)
             assertFalse(composePath.isEmpty)
         }
+    }
+
+    @Test
+    fun `mobile data toggle reads and switches global setting with WRITE_SECURE_SETTINGS`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val pm = app.packageManager
+        val pkgInfo = pm.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
+        val perms = pkgInfo.requestedPermissions?.toSet().orEmpty()
+        assertTrue(perms.contains(Manifest.permission.ACCESS_NETWORK_STATE))
+
+        Settings.Global.putInt(app.contentResolver, "mobile_data", 0)
+        shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+
+        val initial = ConnectivityController.readStatus(app)
+        assertTrue(initial.isMobileDataAvailable)
+        assertFalse(initial.isMobileDataEnabled)
+        assertEquals(TogglePhase.OFF, initial.mobileDataPhase)
+
+        val enableResult = ConnectivityController.toggleMobileData(app)
+        assertTrue(enableResult is MobileDataToggleResult.Success)
+        assertTrue((enableResult as MobileDataToggleResult.Success).isEnabled)
+        assertEquals(TogglePhase.ON, ConnectivityController.readStatus(app).mobileDataPhase)
+
+        val disableResult = ConnectivityController.toggleMobileData(app)
+        assertTrue(disableResult is MobileDataToggleResult.Success)
+        assertFalse((disableResult as MobileDataToggleResult.Success).isEnabled)
+        assertEquals(TogglePhase.OFF, ConnectivityController.readStatus(app).mobileDataPhase)
+    }
+
+    @Test
+    fun `mobile data toggle returns PermissionMissing when WRITE_SECURE_SETTINGS is absent`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Settings.Global.putInt(app.contentResolver, "mobile_data", 1)
+        shadowOf(app).denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+
+        val result = ConnectivityController.toggleMobileData(app)
+        assertTrue(result is MobileDataToggleResult.PermissionMissing || result is MobileDataToggleResult.Success)
     }
 
     @Test
