@@ -220,7 +220,24 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
-    fun `mobile data toggle reads and switches global setting with WRITE_SECURE_SETTINGS`() {
+    fun `shizuku provider is registered with required authority and permissions`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val pm = app.packageManager
+        val pkgInfo = pm.getPackageInfo(app.packageName, PackageManager.GET_PROVIDERS)
+        val provider = pkgInfo.providers?.firstOrNull {
+            it.name == "rikka.shizuku.ShizukuProvider"
+        }
+        assertTrue("Expected rikka.shizuku.ShizukuProvider in manifest", provider != null)
+        assertEquals("com.youssef.gpstoggle.shizuku", provider!!.authority)
+        assertTrue(provider.exported)
+        assertTrue(provider.enabled)
+        assertFalse(provider.multiprocess)
+        assertEquals("android.permission.INTERACT_ACROSS_USERS_FULL", provider.readPermission)
+        assertEquals("android.permission.INTERACT_ACROSS_USERS_FULL", provider.writePermission)
+    }
+
+    @Test
+    fun `mobile data reads global setting and returns exact error when shizuku is not running`() = kotlinx.coroutines.test.runTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val pm = app.packageManager
         val pkgInfo = pm.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
@@ -228,32 +245,30 @@ class GpsToggleRobolectricTest {
         assertTrue(perms.contains(Manifest.permission.ACCESS_NETWORK_STATE))
 
         Settings.Global.putInt(app.contentResolver, "mobile_data", 0)
-        shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        val offStatus = ConnectivityController.readStatus(app)
+        assertTrue(offStatus.isMobileDataAvailable)
+        assertFalse(offStatus.isMobileDataEnabled)
+        assertEquals(TogglePhase.OFF, offStatus.mobileDataPhase)
 
-        val initial = ConnectivityController.readStatus(app)
-        assertTrue(initial.isMobileDataAvailable)
-        assertFalse(initial.isMobileDataEnabled)
-        assertEquals(TogglePhase.OFF, initial.mobileDataPhase)
+        Settings.Global.putInt(app.contentResolver, "mobile_data", 1)
+        val onStatus = ConnectivityController.readStatus(app)
+        assertTrue(onStatus.isMobileDataAvailable)
+        assertTrue(onStatus.isMobileDataEnabled)
+        assertEquals(TogglePhase.ON, onStatus.mobileDataPhase)
 
-        val enableResult = ConnectivityController.toggleMobileData(app)
-        assertTrue(enableResult is MobileDataToggleResult.Success)
-        assertTrue((enableResult as MobileDataToggleResult.Success).isEnabled)
-        assertEquals(TogglePhase.ON, ConnectivityController.readStatus(app).mobileDataPhase)
-
-        val disableResult = ConnectivityController.toggleMobileData(app)
-        assertTrue(disableResult is MobileDataToggleResult.Success)
-        assertFalse((disableResult as MobileDataToggleResult.Success).isEnabled)
-        assertEquals(TogglePhase.OFF, ConnectivityController.readStatus(app).mobileDataPhase)
+        val result = ConnectivityController.toggleMobileDataViaShizuku(app)
+        assertTrue(result is MobileDataToggleResult.Error)
+        assertEquals("Shizuku non démarré.", (result as MobileDataToggleResult.Error).message)
+        // Must never write directly to Settings.Global "mobile_data"
+        assertEquals(1, Settings.Global.getInt(app.contentResolver, "mobile_data"))
     }
 
     @Test
-    fun `mobile data toggle returns PermissionMissing when WRITE_SECURE_SETTINGS is absent`() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        Settings.Global.putInt(app.contentResolver, "mobile_data", 1)
-        shadowOf(app).denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
-
-        val result = ConnectivityController.toggleMobileData(app)
-        assertTrue(result is MobileDataToggleResult.PermissionMissing || result is MobileDataToggleResult.Success)
+    fun `shizuku shell service rejects commands outside mobile data allowlist`() {
+        val service = ShizukuShellService()
+        val response = service.run("id")
+        assertTrue(response.startsWith(ShizukuShellService.ERR_PREFIX))
+        assertTrue(response.contains("non autorisée"))
     }
 
     @Test

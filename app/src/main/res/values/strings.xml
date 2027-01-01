@@ -23,6 +23,7 @@
     <string name="badge_on">ON</string>
     <string name="badge_off">OFF</string>
     <string name="badge_adb">ADB</string>
+    <string name="badge_shizuku">SHZ</string>
     <string name="badge_turning">…</string>
     <string name="toggle_bt_content_desc">Basculer le Bluetooth</string>
     <string name="toggle_wifi_content_desc">Basculer le Wi-Fi</string>
@@ -57,6 +58,14 @@
     <string name="action_refresh_desc">Actualiser l\'état</string>
     <string name="action_close">Fermer</string>
     <string name="action_save">Enregistrer</string>
+
+    <string name="shizuku_status_not_running">Shizuku non démarré</string>
+    <string name="shizuku_status_not_authorized">Shizuku non autorisé</string>
+    <string name="shizuku_status_ready">Shizuku prêt</string>
+    <string name="shizuku_desc_not_running">Lancez Shizuku pour activer ou désactiver les données mobiles.</string>
+    <string name="shizuku_desc_not_authorized">Autorisez AAToggles dans Shizuku pour piloter les données mobiles.</string>
+    <string name="shizuku_desc_ready">Service Shizuku connecté pour basculer les données mobiles.</string>
+    <string name="shizuku_action_authorize">Autoriser</string>
 
     <string name="section_connectivity">Connectivité</string>
     <string name="section_appearance">Apparence et affichage</string>

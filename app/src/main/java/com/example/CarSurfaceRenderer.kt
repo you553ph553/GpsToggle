@@ -79,6 +79,8 @@ class CarSurfaceRenderer(
     private var pressedTileId: CarTileId? = null
 
     private var observerJob: Job? = null
+    private var shizukuObserverJob: Job? = null
+    private var dataRefreshObserverJob: Job? = null
     private var locationObserver: ContentObserver? = null
     private var stateReceiver: BroadcastReceiver? = null
 
@@ -112,6 +114,8 @@ class CarSurfaceRenderer(
 
     override fun onDestroy(owner: LifecycleOwner) {
         observerJob?.cancel()
+        shizukuObserverJob?.cancel()
+        dataRefreshObserverJob?.cancel()
         scope.cancel()
         surfaceContainer = null
         hitZones = emptyMap()
@@ -197,18 +201,18 @@ class CarSurfaceRenderer(
     }
 
     private fun handleMobileDataToggle() {
-        val result = ConnectivityController.toggleMobileData(carContext)
-        val msgRes = when (result) {
-            is MobileDataToggleResult.Success -> {
-                scheduleDelayedRedraw()
-                if (result.isEnabled) R.string.snackbar_data_enabled else R.string.snackbar_data_disabled
+        scope.launch {
+            val result = ConnectivityController.toggleMobileDataViaShizuku(carContext)
+            LocationController.requestTileUpdate(carContext)
+            val message = when (result) {
+                is MobileDataToggleResult.Success -> carContext.getString(
+                    if (result.isEnabled) R.string.snackbar_data_enabled else R.string.snackbar_data_disabled
+                )
+                is MobileDataToggleResult.Error -> result.message
             }
-            MobileDataToggleResult.PermissionMissing -> R.string.car_toast_permission_missing
-            MobileDataToggleResult.Failed -> R.string.snackbar_data_failed
-            MobileDataToggleResult.Unavailable -> R.string.car_toast_data_unavailable
+            CarToast.makeText(carContext, message, CarToast.LENGTH_SHORT).show()
+            drawSurface()
         }
-        CarToast.makeText(carContext, carContext.getString(msgRes), CarToast.LENGTH_SHORT).show()
-        drawSurface()
     }
 
     private fun handleBluetoothToggle() {
@@ -235,6 +239,18 @@ class CarSurfaceRenderer(
         observerJob = scope.launch {
             AppearancePreferences.settingsFlow(carContext).collectLatest { updated ->
                 currentAppearance = updated
+                drawSurface()
+            }
+        }
+        shizukuObserverJob?.cancel()
+        shizukuObserverJob = scope.launch {
+            ShizukuManager.status.collectLatest {
+                drawSurface()
+            }
+        }
+        dataRefreshObserverJob?.cancel()
+        dataRefreshObserverJob = scope.launch {
+            ConnectivityController.mobileDataRefreshTick.collectLatest {
                 drawSurface()
             }
         }
@@ -401,10 +417,11 @@ class CarSurfaceRenderer(
             isWarning = false,
         )
 
-        val dataWarning = conn.isMobileDataAvailable && !loc.hasWriteSecureSettings
+        val shizukuStatus = ShizukuManager.refreshStatus()
+        val dataWarning = conn.isMobileDataAvailable && shizukuStatus != ShizukuStatus.READY
         val dataActive = conn.isMobileDataEnabled || conn.mobileDataPhase == TogglePhase.TURNING_ON
         val dataState = when {
-            dataWarning -> carContext.getString(R.string.badge_adb)
+            dataWarning -> carContext.getString(R.string.badge_shizuku)
             conn.mobileDataPhase == TogglePhase.ON -> carContext.getString(R.string.badge_on)
             conn.mobileDataPhase == TogglePhase.OFF -> carContext.getString(R.string.badge_off)
             conn.mobileDataPhase == TogglePhase.TURNING_ON ||

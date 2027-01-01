@@ -160,6 +160,14 @@ fun GpsToggleScreen(
                     )
                 }
 
+                is GpsUiEvent.ShowText -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(
+                        message = event.message,
+                        duration = SnackbarDuration.Long,
+                    )
+                }
+
                 is GpsUiEvent.InstallApk -> {
                     when (UpdateChecker.launchApkInstaller(context, event.apkFile)) {
                         ApkInstallLaunchResult.Launched -> Unit
@@ -333,6 +341,7 @@ fun GpsToggleScreen(
                                     onWifiClick = viewModel::onWifiClicked,
                                     onBluetoothClick = viewModel::onBluetoothClicked,
                                     onMobileDataClick = viewModel::onMobileDataClicked,
+                                    onAuthorizeShizukuClick = viewModel::requestShizukuPermission,
                                     onInstallClick = viewModel::downloadAndInstallUpdate,
                                 )
 
@@ -363,6 +372,7 @@ private fun TogglesTabContent(
     onWifiClick: () -> Unit,
     onBluetoothClick: () -> Unit,
     onMobileDataClick: () -> Unit,
+    onAuthorizeShizukuClick: () -> Unit,
     onInstallClick: (UpdateCheckResult.UpdateAvailable) -> Unit,
 ) {
     val showBanner = uiState.updateState is UpdateCheckResult.UpdateAvailable ||
@@ -399,6 +409,12 @@ private fun TogglesTabContent(
             onWifiClick = onWifiClick,
             onBluetoothClick = onBluetoothClick,
             onMobileDataClick = onMobileDataClick,
+        )
+
+        PixelShizukuCard(
+            status = uiState.shizukuStatus,
+            errorMessage = uiState.shizukuError,
+            onAuthorizeClick = onAuthorizeShizukuClick,
         )
 
         Spacer(modifier = Modifier.height(6.dp))

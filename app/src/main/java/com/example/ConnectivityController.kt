@@ -8,6 +8,11 @@ import android.net.wifi.WifiManager
 import android.provider.Settings
 import android.telephony.TelephonyManager
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
 enum class TogglePhase {
     ON,
     OFF,
@@ -36,14 +41,20 @@ sealed interface SystemToggleResult {
 
 sealed interface MobileDataToggleResult {
     data class Success(val isEnabled: Boolean) : MobileDataToggleResult
-    data object PermissionMissing : MobileDataToggleResult
-    data object Failed : MobileDataToggleResult
-    data object Unavailable : MobileDataToggleResult
+    data class Error(val message: String) : MobileDataToggleResult
 }
 
 object ConnectivityController {
 
     private const val GLOBAL_MOBILE_DATA_KEY = "mobile_data"
+    const val MOBILE_DATA_REFRESH_DELAY_MS = 1000L
+
+    private val _mobileDataRefreshTick = MutableStateFlow(0L)
+    val mobileDataRefreshTick: StateFlow<Long> = _mobileDataRefreshTick.asStateFlow()
+
+    fun notifyMobileDataRefresh() {
+        _mobileDataRefreshTick.value += 1L
+    }
 
     fun mobileDataUri(): Uri = Settings.Global.getUriFor(GLOBAL_MOBILE_DATA_KEY)
 
@@ -185,64 +196,38 @@ object ConnectivityController {
     }
 
     /**
-     * Toggles mobile data directly using TelephonyManager.setDataEnabled when permitted
-     * and Settings.Global ("mobile_data") with WRITE_SECURE_SETTINGS (ADB grant).
-     * Never fakes a success state: verifies the actual readable value afterwards.
+     * Toggles mobile data exclusively via the Shizuku AIDL UserService ("svc data enable" /
+     * "svc data disable"). Waits 1 second after execution, re-reads Settings.Global "mobile_data",
+     * notifies phone/Android Auto observers, and refreshes the Quick Settings tile.
+     * Never writes "mobile_data" directly and never fakes a success result.
      */
-    @Suppress("MissingPermission")
-    fun toggleMobileData(context: Context): MobileDataToggleResult {
+    suspend fun toggleMobileDataViaShizuku(context: Context): MobileDataToggleResult {
         val status = readStatus(context)
-        if (!status.isMobileDataAvailable) return MobileDataToggleResult.Unavailable
+        if (!status.isMobileDataAvailable) {
+            return MobileDataToggleResult.Error(context.getString(R.string.snackbar_data_unavailable))
+        }
 
         val targetEnabled = !status.isMobileDataEnabled
-        val telephonyManager = getTelephonyManager(context)
-
-        // First try TelephonyManager directly in case the host/ROM grants MODIFY_PHONE_STATE.
-        var appliedByTelephony = false
-        if (telephonyManager != null) {
-            try {
-                telephonyManager.setDataEnabled(targetEnabled)
-                appliedByTelephony = true
-            } catch (_: SecurityException) {
-                // Expected on unprivileged installs; fall back to WRITE_SECURE_SETTINGS below.
-            } catch (_: Exception) {
-            }
+        val commandResult = ShizukuManager.setMobileDataEnabled(context, enable = targetEnabled)
+        if (commandResult is ShizukuCommandResult.Error) {
+            return MobileDataToggleResult.Error(commandResult.message)
         }
 
-        if (appliedByTelephony) {
-            if (LocationController.readStatus(context).hasWriteSecureSettings) {
-                try {
-                    Settings.Global.putInt(
-                        context.contentResolver,
-                        GLOBAL_MOBILE_DATA_KEY,
-                        if (targetEnabled) 1 else 0,
-                    )
-                } catch (_: Exception) {
-                }
-            }
-            val actual = readMobileDataEnabled(context, readGlobalMobileDataSetting(context), telephonyManager)
-                ?: targetEnabled
-            return MobileDataToggleResult.Success(isEnabled = actual)
+        delay(MOBILE_DATA_REFRESH_DELAY_MS)
+
+        val rereadSetting = readGlobalMobileDataSetting(context)
+        val updatedEnabled = when {
+            rereadSetting != null -> rereadSetting == 1
+            else -> readMobileDataEnabled(null, getTelephonyManager(context))
         }
 
-        if (!LocationController.readStatus(context).hasWriteSecureSettings) {
-            return MobileDataToggleResult.PermissionMissing
-        }
+        notifyMobileDataRefresh()
+        LocationController.requestTileUpdate(context)
 
-        return try {
-            val wrote = Settings.Global.putInt(
-                context.contentResolver,
-                GLOBAL_MOBILE_DATA_KEY,
-                if (targetEnabled) 1 else 0,
-            )
-            if (!wrote) return MobileDataToggleResult.Failed
-            val actual = readMobileDataEnabled(context, readGlobalMobileDataSetting(context), telephonyManager)
-                ?: targetEnabled
-            MobileDataToggleResult.Success(isEnabled = actual)
-        } catch (_: SecurityException) {
-            MobileDataToggleResult.PermissionMissing
-        } catch (_: Exception) {
-            MobileDataToggleResult.Failed
+        return if (updatedEnabled != null) {
+            MobileDataToggleResult.Success(isEnabled = updatedEnabled)
+        } else {
+            MobileDataToggleResult.Error("Impossible de relire Settings.Global \"mobile_data\".")
         }
     }
 
@@ -258,18 +243,19 @@ object ConnectivityController {
         context: Context,
         globalSetting: Int?,
         telephonyManager: TelephonyManager?,
+    ): Boolean? = readMobileDataEnabled(globalSetting, telephonyManager)
+
+    @Suppress("MissingPermission")
+    private fun readMobileDataEnabled(
+        globalSetting: Int?,
+        telephonyManager: TelephonyManager?,
     ): Boolean? {
-        val fromTelephony = try {
+        if (globalSetting != null) {
+            return globalSetting == 1
+        }
+        return try {
             telephonyManager?.isDataEnabled
         } catch (_: Exception) {
-            null
-        }
-        if (fromTelephony != null) {
-            return fromTelephony
-        }
-        return if (globalSetting != null) {
-            globalSetting == 1
-        } else {
             null
         }
     }

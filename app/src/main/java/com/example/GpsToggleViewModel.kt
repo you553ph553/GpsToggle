@@ -33,6 +33,9 @@ data class GpsUiState(
     val adbCommand: String = "",
     val showCommandWhenGranted: Boolean = false,
     val connectivity: ConnectivityStatus = ConnectivityStatus(),
+    val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_RUNNING,
+    val shizukuError: String? = null,
+    val isMobileDataBusy: Boolean = false,
     val appearance: AppearanceSettings = AppearanceSettings(),
     val appVersionName: String = BuildConfig.VERSION_NAME,
     val updateState: UpdateCheckResult = UpdateCheckResult.Idle,
@@ -40,6 +43,7 @@ data class GpsUiState(
 
 sealed interface GpsUiEvent {
     data class ShowMessage(val textResId: Int, val formatArg: String? = null) : GpsUiEvent
+    data class ShowText(val message: String) : GpsUiEvent
     data class InstallApk(val apkFile: File) : GpsUiEvent
     data class OpenBrowser(val url: String) : GpsUiEvent
 }
@@ -72,6 +76,7 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         registerSystemObservers()
         observeAppearanceSettings()
+        observeShizukuState()
         // Silent background check on startup (shows nothing if up to date, offline, or unconfigured).
         checkForUpdates(silent = true)
     }
@@ -84,6 +89,24 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    private fun observeShizukuState() {
+        viewModelScope.launch {
+            ShizukuManager.status.collectLatest { shizukuStatus ->
+                _uiState.update { it.copy(shizukuStatus = shizukuStatus) }
+            }
+        }
+        viewModelScope.launch {
+            ShizukuManager.lastError.collectLatest { shizukuError ->
+                _uiState.update { it.copy(shizukuError = shizukuError) }
+            }
+        }
+        viewModelScope.launch {
+            ConnectivityController.mobileDataRefreshTick.collectLatest {
+                refreshStatus()
+            }
+        }
+    }
+
     fun onTileZoomChanged(zoom: Float) {
         AppearancePreferences.setTileZoom(appContext, zoom)
     }
@@ -91,6 +114,7 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
     fun refreshStatus(notifyPermissionCheck: Boolean = false) {
         val status = LocationController.readStatus(appContext)
         val connectivity = ConnectivityController.readStatus(appContext)
+        val shizukuStatus = ShizukuManager.refreshStatus()
         _uiState.update { current ->
             current.copy(
                 mode = status.mode,
@@ -99,6 +123,8 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
                 packageName = status.packageName,
                 adbCommand = status.adbCommand,
                 connectivity = connectivity,
+                shizukuStatus = shizukuStatus,
+                shizukuError = ShizukuManager.lastError.value,
             )
         }
         LocationController.requestTileUpdate(appContext)
@@ -192,31 +218,37 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun onMobileDataClicked() {
-        val result = ConnectivityController.toggleMobileData(appContext)
+    fun requestShizukuPermission() {
+        val error = ShizukuManager.requestPermission()
         refreshStatus()
+        if (error != null) {
+            _events.tryEmit(GpsUiEvent.ShowText(error))
+        }
+    }
 
-        when (result) {
-            is MobileDataToggleResult.Success -> {
-                scheduleRealStateSync()
-                val res = if (result.isEnabled) {
-                    R.string.snackbar_data_enabled
-                } else {
-                    R.string.snackbar_data_disabled
+    fun onMobileDataClicked() {
+        if (_uiState.value.isMobileDataBusy) return
+        _uiState.update { it.copy(isMobileDataBusy = true) }
+        viewModelScope.launch {
+            try {
+                val result = ConnectivityController.toggleMobileDataViaShizuku(appContext)
+                refreshStatus()
+                when (result) {
+                    is MobileDataToggleResult.Success -> {
+                        val res = if (result.isEnabled) {
+                            R.string.snackbar_data_enabled
+                        } else {
+                            R.string.snackbar_data_disabled
+                        }
+                        _events.tryEmit(GpsUiEvent.ShowMessage(res))
+                    }
+
+                    is MobileDataToggleResult.Error -> {
+                        _events.tryEmit(GpsUiEvent.ShowText(result.message))
+                    }
                 }
-                _events.tryEmit(GpsUiEvent.ShowMessage(res))
-            }
-
-            MobileDataToggleResult.PermissionMissing -> {
-                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_permission_still_missing))
-            }
-
-            MobileDataToggleResult.Failed -> {
-                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_data_failed))
-            }
-
-            MobileDataToggleResult.Unavailable -> {
-                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_data_unavailable))
+            } finally {
+                _uiState.update { it.copy(isMobileDataBusy = false) }
             }
         }
     }
@@ -380,6 +412,8 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
             packageName = status.packageName,
             adbCommand = status.adbCommand,
             connectivity = ConnectivityController.readStatus(appContext),
+            shizukuStatus = ShizukuManager.refreshStatus(),
+            shizukuError = ShizukuManager.lastError.value,
             appearance = AppearancePreferences.getCurrentSettings(appContext),
             appVersionName = BuildConfig.VERSION_NAME,
         )

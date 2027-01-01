@@ -58,6 +58,7 @@ import com.example.GpsUiState
 import com.example.LocationController
 import com.example.MorphingExpressiveShape
 import com.example.R
+import com.example.ShizukuStatus
 import com.example.TogglePhase
 import com.example.ui.theme.LocalPixelColors
 
@@ -117,9 +118,10 @@ fun ExpressiveTogglesGrid(
 
     val dataActive = uiState.connectivity.isMobileDataEnabled ||
         uiState.connectivity.mobileDataPhase == TogglePhase.TURNING_ON
-    val dataWarning = uiState.connectivity.isMobileDataAvailable && !uiState.hasWriteSecureSettings
+    val dataWarning = uiState.connectivity.isMobileDataAvailable &&
+        uiState.shizukuStatus != ShizukuStatus.READY
     val dataBadge = when {
-        dataWarning -> stringResource(R.string.badge_adb)
+        dataWarning -> stringResource(R.string.badge_shizuku)
         uiState.connectivity.mobileDataPhase == TogglePhase.ON -> stringResource(R.string.badge_on)
         uiState.connectivity.mobileDataPhase == TogglePhase.OFF -> stringResource(R.string.badge_off)
         uiState.connectivity.mobileDataPhase == TogglePhase.TURNING_ON ||

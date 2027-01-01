@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.sp
 import com.example.GpsUiState
 import com.example.LocationController
 import com.example.R
+import com.example.ShizukuStatus
 import com.example.UpdateCheckResult
 import com.example.ui.theme.LocalPixelColors
 import com.example.ui.theme.MonoFontFamily
@@ -973,3 +974,130 @@ fun PixelUpdatesCard(
         }
     }
 }
+
+@Composable
+fun PixelShizukuCard(
+    status: ShizukuStatus,
+    errorMessage: String?,
+    onAuthorizeClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pixelColors = LocalPixelColors.current
+    val isReady = status == ShizukuStatus.READY
+    val containerColor = if (isReady) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        pixelColors.warningContainer
+    }
+    val accentColor = if (isReady) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        pixelColors.warningAccent
+    }
+    val textColor = if (isReady) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        pixelColors.onWarningContainer
+    }
+
+    val titleRes = when (status) {
+        ShizukuStatus.NOT_RUNNING -> R.string.shizuku_status_not_running
+        ShizukuStatus.NOT_AUTHORIZED -> R.string.shizuku_status_not_authorized
+        ShizukuStatus.READY -> R.string.shizuku_status_ready
+    }
+    val descRes = when (status) {
+        ShizukuStatus.NOT_RUNNING -> R.string.shizuku_desc_not_running
+        ShizukuStatus.NOT_AUTHORIZED -> R.string.shizuku_desc_not_authorized
+        ShizukuStatus.READY -> R.string.shizuku_desc_ready
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("shizuku_status_card"),
+        shape = RoundedCornerShape(28.dp),
+        color = containerColor,
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isReady) {
+                            Icons.Rounded.CheckCircle
+                        } else {
+                            Icons.Rounded.WarningAmber
+                        },
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(titleRes),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = textColor,
+                        modifier = Modifier.testTag("shizuku_status_title"),
+                    )
+                    Text(
+                        text = stringResource(descRes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = textColor.copy(alpha = 0.82f),
+                    )
+                }
+
+                if (!isReady) {
+                    Button(
+                        onClick = onAuthorizeClick,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = pixelColors.warningAccent,
+                            contentColor = if (pixelColors.isDark) Color(0xFF2E1900) else Color.White,
+                        ),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.testTag("shizuku_authorize_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shizuku_action_authorize),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            if (!errorMessage.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("shizuku_error_banner"),
+                ) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+

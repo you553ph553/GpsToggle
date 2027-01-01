@@ -18,12 +18,19 @@ class MainActivity : ComponentActivity() {
         UpdateNotificationManager.ensureChannel(this)
         UpdateCheckWorker.schedulePeriodicCheck(this)
         handleUpdateIntent(intent)
+        ShizukuManager.registerListeners()
         enableEdgeToEdge()
         setContent {
             GpsToggleTheme {
                 GpsToggleScreen(viewModel = viewModel)
             }
         }
+    }
+
+    override fun onDestroy() {
+        ShizukuManager.unregisterListeners()
+        ShizukuManager.unbind()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
