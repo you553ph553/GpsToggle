@@ -204,6 +204,17 @@ fun GpsToggleScreen(
         viewModel.onCommandCopied()
     }
 
+    val copyDiagnosticLog: () -> Unit = {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(
+            ClipData.newPlainText(
+                context.getString(R.string.diagnostic_card_title),
+                uiState.diagnosticLog,
+            )
+        )
+        viewModel.onDiagnosticCopied()
+    }
+
     // Material You inspired soft tonal backdrop derived directly from the phone's theme.
     val backdropBrush = Brush.verticalGradient(
         colors = listOf(
@@ -342,6 +353,8 @@ fun GpsToggleScreen(
                                     onBluetoothClick = viewModel::onBluetoothClicked,
                                     onMobileDataClick = viewModel::onMobileDataClicked,
                                     onAuthorizeShizukuClick = viewModel::requestShizukuPermission,
+                                    onRunDiagnosticClick = viewModel::runMobileDataDiagnostic,
+                                    onCopyDiagnosticClick = copyDiagnosticLog,
                                     onInstallClick = viewModel::downloadAndInstallUpdate,
                                 )
 
@@ -373,6 +386,8 @@ private fun TogglesTabContent(
     onBluetoothClick: () -> Unit,
     onMobileDataClick: () -> Unit,
     onAuthorizeShizukuClick: () -> Unit,
+    onRunDiagnosticClick: () -> Unit,
+    onCopyDiagnosticClick: () -> Unit,
     onInstallClick: (UpdateCheckResult.UpdateAvailable) -> Unit,
 ) {
     val showBanner = uiState.updateState is UpdateCheckResult.UpdateAvailable ||
@@ -415,6 +430,13 @@ private fun TogglesTabContent(
             status = uiState.shizukuStatus,
             errorMessage = uiState.shizukuError,
             onAuthorizeClick = onAuthorizeShizukuClick,
+        )
+
+        PixelDiagnosticCard(
+            diagnosticLog = uiState.diagnosticLog,
+            isRunning = uiState.isDiagnosticRunning,
+            onTestClick = onRunDiagnosticClick,
+            onCopyClick = onCopyDiagnosticClick,
         )
 
         Spacer(modifier = Modifier.height(6.dp))

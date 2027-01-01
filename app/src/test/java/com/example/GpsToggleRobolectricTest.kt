@@ -30,8 +30,8 @@ class GpsToggleRobolectricTest {
         assertEquals("com.youssef.gpstoggle", app.packageName)
         assertEquals(28, app.applicationInfo.targetSdkVersion)
         assertEquals(26, app.applicationInfo.minSdkVersion)
-        assertEquals("2.5", BuildConfig.VERSION_NAME)
-        assertEquals(25, BuildConfig.VERSION_CODE)
+        assertEquals("2.7", BuildConfig.VERSION_NAME)
+        assertEquals(27, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -271,6 +271,18 @@ class GpsToggleRobolectricTest {
         val response = service.run("id")
         assertTrue(response.startsWith(ShellService.ERR_PREFIX))
         assertTrue(response.contains("non autorisée"))
+    }
+
+    @Test
+    fun `diagnostic response parser formats exit code and output`() {
+        assertEquals(
+            "code de sortie = 0, sortie texte = (vide)",
+            MobileDataDiagnostic.describeShellResponse("OK:0"),
+        )
+        assertEquals(
+            "code de sortie = 1, sortie texte = \"SecurityException: denied\"",
+            MobileDataDiagnostic.describeShellResponse("ERR:1:SecurityException: denied"),
+        )
     }
 
     @Test

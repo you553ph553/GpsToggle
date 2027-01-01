@@ -36,6 +36,8 @@ data class GpsUiState(
     val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_RUNNING,
     val shizukuError: String? = null,
     val isMobileDataBusy: Boolean = false,
+    val diagnosticLog: String = "",
+    val isDiagnosticRunning: Boolean = false,
     val appearance: AppearanceSettings = AppearanceSettings(),
     val appVersionName: String = BuildConfig.VERSION_NAME,
     val updateState: UpdateCheckResult = UpdateCheckResult.Idle,
@@ -268,6 +270,26 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun onCommandCopied() {
         _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_command_copied))
+    }
+
+    fun onDiagnosticCopied() {
+        _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_diagnostic_copied))
+    }
+
+    fun runMobileDataDiagnostic() {
+        if (_uiState.value.isDiagnosticRunning) return
+        _uiState.update { it.copy(isDiagnosticRunning = true, diagnosticLog = "") }
+        viewModelScope.launch {
+            try {
+                val finalLog = MobileDataDiagnostic.run(appContext) { partialLog ->
+                    _uiState.update { it.copy(diagnosticLog = partialLog) }
+                }
+                _uiState.update { it.copy(diagnosticLog = finalLog) }
+                refreshStatus()
+            } finally {
+                _uiState.update { it.copy(isDiagnosticRunning = false) }
+            }
+        }
     }
 
     fun emitMessage(textResId: Int) {

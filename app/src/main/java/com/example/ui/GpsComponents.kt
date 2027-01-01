@@ -1101,3 +1101,131 @@ fun PixelShizukuCard(
     }
 }
 
+@Composable
+fun PixelDiagnosticCard(
+    diagnosticLog: String,
+    isRunning: Boolean,
+    onTestClick: () -> Unit,
+    onCopyClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pixelColors = LocalPixelColors.current
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("diagnostic_card"),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Terminal,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.diagnostic_card_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.diagnostic_card_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Button(
+                    onClick = onTestClick,
+                    enabled = !isRunning,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("diagnostic_test_button"),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (isRunning) R.string.diagnostic_action_testing
+                            else R.string.diagnostic_action_test
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onCopyClick,
+                    enabled = diagnosticLog.isNotBlank(),
+                    shape = CircleShape,
+                    modifier = Modifier.testTag("diagnostic_copy_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.diagnostic_action_copy),
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = pixelColors.terminalBackground,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = diagnosticLog.ifBlank {
+                            stringResource(R.string.diagnostic_placeholder)
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = MonoFontFamily,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                        ),
+                        color = if (diagnosticLog.isBlank()) {
+                            Color.White.copy(alpha = 0.65f)
+                        } else {
+                            pixelColors.terminalText
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp)
+                            .testTag("diagnostic_log_text"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+
