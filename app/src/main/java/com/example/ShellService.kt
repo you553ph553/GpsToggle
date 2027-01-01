@@ -8,7 +8,7 @@ import kotlin.system.exitProcess
  * Uses only a public no-arg constructor for broad compatibility with Shizuku and its forks.
  */
 @Keep
-class ShizukuShellService() : IShizukuShellService.Stub() {
+class ShellService() : IShell.Stub() {
 
     override fun destroy() {
         exitProcess(0)

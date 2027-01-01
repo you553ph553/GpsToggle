@@ -21,7 +21,7 @@
 #-renamesourcefileattribute SourceFile
 
 # Keep Shizuku UserService and AIDL interface for binder reflection
--keep class com.example.ShizukuShellService { *; }
--keep class com.example.IShizukuShellService { *; }
--keep class com.example.IShizukuShellService$* { *; }
+-keep class com.example.ShellService { *; }
+-keep class com.example.IShell { *; }
+-keep class com.example.IShell$* { *; }
 -keep class rikka.shizuku.** { *; }

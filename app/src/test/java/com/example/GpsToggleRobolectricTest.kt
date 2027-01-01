@@ -30,6 +30,8 @@ class GpsToggleRobolectricTest {
         assertEquals("com.youssef.gpstoggle", app.packageName)
         assertEquals(28, app.applicationInfo.targetSdkVersion)
         assertEquals(26, app.applicationInfo.minSdkVersion)
+        assertEquals("2.5", BuildConfig.VERSION_NAME)
+        assertEquals(25, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -264,10 +266,10 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
-    fun `shizuku shell service rejects commands outside mobile data allowlist`() {
-        val service = ShizukuShellService()
+    fun `shell service rejects commands outside mobile data allowlist`() {
+        val service = ShellService()
         val response = service.run("id")
-        assertTrue(response.startsWith(ShizukuShellService.ERR_PREFIX))
+        assertTrue(response.startsWith(ShellService.ERR_PREFIX))
         assertTrue(response.contains("non autorisée"))
     }
 

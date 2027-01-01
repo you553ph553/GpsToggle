@@ -49,7 +49,7 @@ object ShizukuManager {
     private var listenersRegistered = false
 
     @Volatile
-    private var boundService: IShizukuShellService? = null
+    private var boundService: IShell? = null
 
     @Volatile
     private var activeConnection: ServiceConnection? = null
@@ -58,7 +58,7 @@ object ShizukuManager {
     private var activeArgs: Shizuku.UserServiceArgs? = null
 
     @Volatile
-    private var pendingServiceDeferred: CompletableDeferred<Result<IShizukuShellService>>? = null
+    private var pendingServiceDeferred: CompletableDeferred<Result<IShell>>? = null
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
         _lastError.value = null
@@ -164,9 +164,9 @@ object ShizukuManager {
 
     suspend fun setMobileDataEnabled(context: Context, enable: Boolean): ShizukuCommandResult {
         val command = if (enable) {
-            ShizukuShellService.CMD_DATA_ENABLE
+            ShellService.CMD_DATA_ENABLE
         } else {
-            ShizukuShellService.CMD_DATA_DISABLE
+            ShellService.CMD_DATA_DISABLE
         }
         return runAllowlistedCommand(context.applicationContext, command)
     }
@@ -213,7 +213,7 @@ object ShizukuManager {
             return@withLock ShizukuCommandResult.Error(msg)
         }
 
-        if (rawOutput == ShizukuShellService.OK_RESULT) {
+        if (rawOutput == ShellService.OK_RESULT) {
             _lastError.value = null
             ShizukuCommandResult.Success
         } else {
@@ -224,7 +224,7 @@ object ShizukuManager {
     }
 
     private sealed interface ServiceBindResult {
-        data class Connected(val service: IShizukuShellService) : ServiceBindResult
+        data class Connected(val service: IShell) : ServiceBindResult
         data class Failed(val message: String) : ServiceBindResult
     }
 
@@ -236,14 +236,14 @@ object ShizukuManager {
         clearCachedService()
 
         val args = Shizuku.UserServiceArgs(
-            ComponentName(appContext.packageName, ShizukuShellService::class.java.name)
+            ComponentName(appContext.packageName, ShellService::class.java.name)
         )
             .daemon(false)
             .processNameSuffix(SERVICE_PROCESS_SUFFIX)
             .debuggable(BuildConfig.DEBUG)
             .version(BuildConfig.VERSION_CODE)
 
-        val deferred = CompletableDeferred<Result<IShizukuShellService>>()
+        val deferred = CompletableDeferred<Result<IShell>>()
         pendingServiceDeferred = deferred
 
         val connection = object : ServiceConnection {
@@ -253,7 +253,7 @@ object ShizukuManager {
                     pendingServiceDeferred?.complete(Result.failure(err))
                     return
                 }
-                val svc = IShizukuShellService.Stub.asInterface(binder)
+                val svc = IShell.Stub.asInterface(binder)
                 boundService = svc
                 pendingServiceDeferred?.complete(Result.success(svc))
             }
@@ -318,7 +318,7 @@ object ShizukuManager {
         activeArgs = null
     }
 
-    private fun isBinderAlive(service: IShizukuShellService): Boolean = try {
+    private fun isBinderAlive(service: IShell): Boolean = try {
         val binder = service.asBinder()
         binder != null && binder.isBinderAlive && binder.pingBinder()
     } catch (_: Throwable) {
@@ -329,8 +329,8 @@ object ShizukuManager {
         if (rawOutput.isNullOrBlank()) {
             return "Réponse vide du service Shizuku."
         }
-        if (rawOutput.startsWith(ShizukuShellService.ERR_PREFIX)) {
-            val payload = rawOutput.removePrefix(ShizukuShellService.ERR_PREFIX)
+        if (rawOutput.startsWith(ShellService.ERR_PREFIX)) {
+            val payload = rawOutput.removePrefix(ShellService.ERR_PREFIX)
             val separatorIndex = payload.indexOf(':')
             return if (separatorIndex >= 0 && separatorIndex < payload.lastIndex) {
                 val code = payload.substring(0, separatorIndex)

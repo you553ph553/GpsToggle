@@ -16,8 +16,8 @@ android {
     applicationId = "com.youssef.gpstoggle"
     minSdk = 26
     targetSdk = 28
-    versionCode = providers.gradleProperty("appVersionCode").map { it.toInt() }.getOrElse(1)
-    versionName = providers.gradleProperty("appVersionName").getOrElse("1.0")
+    versionCode = providers.gradleProperty("appVersionCode").map { it.toInt() }.getOrElse(25)
+    versionName = providers.gradleProperty("appVersionName").getOrElse("2.5")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
