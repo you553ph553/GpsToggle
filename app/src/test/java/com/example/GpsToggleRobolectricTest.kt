@@ -126,27 +126,59 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
-    fun `clock preferences persist style, layout, shape, date, and seconds`() {
+    fun `clock preferences persist style, face, colors, hands, format, layout, shape, numerals, opacity, date, and seconds`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         AppearancePreferences.setClockStyle(app, ClockStyle.ANALOG)
+        AppearancePreferences.setClockFace(app, ClockFace.MOTO_POSTER)
+        AppearancePreferences.setClockColorTheme(app, ClockColorTheme.CORAL)
+        AppearancePreferences.setClockAnalogHands(app, ClockAnalogHands.MODERN)
+        AppearancePreferences.setClockTimeFormat(app, ClockTimeFormat.H12)
         AppearancePreferences.setClockDigitalLayout(app, ClockDigitalLayout.HORIZONTAL)
         AppearancePreferences.setClockShape(app, ClockShape.COOKIE)
         AppearancePreferences.setClockShowDate(app, false)
         AppearancePreferences.setClockShowSeconds(app, true)
+        AppearancePreferences.setClockShowNumerals(app, false)
+        AppearancePreferences.setClockOpacity(app, 0.2f) // should clamp to MIN_CLOCK_OPACITY (0.35f)
+        AppearancePreferences.setWallpaperDim(app, 1.5f) // should clamp to MAX_WALLPAPER_DIM (0.75f)
 
         val saved = AppearancePreferences.getCurrentSettings(app)
         assertEquals(ClockStyle.ANALOG, saved.clockStyle)
+        assertEquals(ClockFace.MOTO_POSTER, saved.clockFace)
+        assertEquals(ClockColorTheme.CORAL, saved.clockColorTheme)
+        assertEquals(ClockAnalogHands.MODERN, saved.clockAnalogHands)
+        assertEquals(ClockTimeFormat.H12, saved.clockTimeFormat)
         assertEquals(ClockDigitalLayout.HORIZONTAL, saved.clockDigitalLayout)
         assertEquals(ClockShape.COOKIE, saved.clockShape)
         assertFalse(saved.clockShowDate)
         assertTrue(saved.clockShowSeconds)
+        assertFalse(saved.clockShowNumerals)
+        assertEquals(AppearancePreferences.MIN_CLOCK_OPACITY, saved.clockOpacity, 0.001f)
+        assertEquals(AppearancePreferences.MAX_WALLPAPER_DIM, saved.wallpaperDim, 0.001f)
+
+        // Verify palette resolution across all faces and themes
+        val baseDark = ExpressivePalette.resolve(app, isDarkMode = true)
+        ClockFace.entries.forEach { face ->
+            ClockColorTheme.entries.forEach { theme ->
+                val resolved = ClockThemePalette.resolve(theme, face, baseDark, isDarkMode = true, opacity = 0.85f)
+                assertTrue(resolved.hourColor != 0)
+            }
+        }
+        assertEquals(2, WallpaperStorage.computeInSampleSize(4000, 3000, 1920))
+        assertEquals(1, WallpaperStorage.computeInSampleSize(1920, 1080, 1920))
 
         // Restore defaults
         AppearancePreferences.setClockStyle(app, ClockStyle.DIGITAL)
+        AppearancePreferences.setClockFace(app, ClockFace.MOTO_LAYERED)
+        AppearancePreferences.setClockColorTheme(app, ClockColorTheme.DYNAMIC)
+        AppearancePreferences.setClockAnalogHands(app, ClockAnalogHands.CAPSULE)
+        AppearancePreferences.setClockTimeFormat(app, ClockTimeFormat.AUTO)
         AppearancePreferences.setClockDigitalLayout(app, ClockDigitalLayout.AUTO)
         AppearancePreferences.setClockShape(app, ClockShape.SQUIRCLE)
         AppearancePreferences.setClockShowDate(app, true)
         AppearancePreferences.setClockShowSeconds(app, false)
+        AppearancePreferences.setClockShowNumerals(app, true)
+        AppearancePreferences.setClockOpacity(app, AppearancePreferences.DEFAULT_CLOCK_OPACITY)
+        AppearancePreferences.setWallpaperDim(app, AppearancePreferences.DEFAULT_WALLPAPER_DIM)
     }
 
     @Test

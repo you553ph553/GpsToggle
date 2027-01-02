@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -275,7 +276,8 @@ class CarSurfaceRenderer(
     private fun scheduleNextClockTick() {
         mainHandler.removeCallbacks(clockTickRunnable)
         val now = System.currentTimeMillis()
-        val intervalMs = if (currentAppearance.clockShowSeconds) 1_000L else 60_000L
+        val needsSecondTicks = currentAppearance.clockShowSeconds || currentAppearance.clockFace == ClockFace.MOTO_RING
+        val intervalMs = if (needsSecondTicks) 1_000L else 60_000L
         val delayMs = (intervalMs - (now % intervalMs)) + 40L
         mainHandler.postDelayed(clockTickRunnable, delayMs)
     }
@@ -284,9 +286,10 @@ class CarSurfaceRenderer(
         observerJob?.cancel()
         observerJob = scope.launch {
             AppearancePreferences.settingsFlow(carContext).collectLatest { updated ->
-                val secondsChanged = updated.clockShowSeconds != currentAppearance.clockShowSeconds
+                val tickChanged = updated.clockShowSeconds != currentAppearance.clockShowSeconds ||
+                    (updated.clockFace == ClockFace.MOTO_RING) != (currentAppearance.clockFace == ClockFace.MOTO_RING)
                 currentAppearance = updated
-                if (secondsChanged) {
+                if (tickChanged) {
                     scheduleNextClockTick()
                 }
                 drawSurface()
@@ -330,8 +333,17 @@ class CarSurfaceRenderer(
     private fun renderScene(canvas: Canvas, width: Int, height: Int) {
         val palette = ExpressivePalette.resolve(carContext, carContext.isDarkMode)
 
-        // Clean flat Material You background matching the phone theme.
+        // Clean Material You background matching the phone theme, or user-picked wallpaper.
         canvas.drawColor(palette.background)
+        val wallpaperBitmap = if (currentAppearance.wallpaperVersion > 0L) {
+            WallpaperStorage.loadCachedBitmap(carContext, currentAppearance.wallpaperVersion)
+        } else {
+            null
+        }
+        val hasWallpaper = wallpaperBitmap != null
+        if (wallpaperBitmap != null) {
+            drawCenterCropWallpaper(canvas, wallpaperBitmap, width.toFloat(), height.toFloat(), currentAppearance.wallpaperDim)
+        }
 
         val safeRect = if (!visibleArea.isEmpty) {
             RectF(
@@ -418,6 +430,7 @@ class CarSurfaceRenderer(
                 isPressed = isPressed,
                 labelGap = labelGap,
                 labelTextSize = labelTextSize,
+                hasWallpaper = hasWallpaper,
             )
 
             val zone = RectF(
@@ -587,6 +600,29 @@ class CarSurfaceRenderer(
         return listOf(gpsTile, wifiTile, btTile, dataTile)
     }
 
+    private fun drawCenterCropWallpaper(
+        canvas: Canvas,
+        bitmap: Bitmap,
+        canvasWidth: Float,
+        canvasHeight: Float,
+        dimAmount: Float,
+    ) {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return
+        val scale = maxOf(canvasWidth / bitmap.width.toFloat(), canvasHeight / bitmap.height.toFloat())
+        val drawW = bitmap.width * scale
+        val drawH = bitmap.height * scale
+        val left = (canvasWidth - drawW) / 2f
+        val top = (canvasHeight - drawH) / 2f
+        val dst = RectF(left, top, left + drawW, top + drawH)
+        val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(bitmap, null, dst, bmpPaint)
+
+        val dimAlpha = (dimAmount.coerceIn(0f, 0.85f) * 255f).toInt()
+        if (dimAlpha > 0) {
+            canvas.drawColor(Color.argb(dimAlpha, 0, 0, 0))
+        }
+    }
+
     private fun drawExpressiveButton(
         canvas: Canvas,
         cx: Float,
@@ -597,6 +633,7 @@ class CarSurfaceRenderer(
         isPressed: Boolean,
         labelGap: Float,
         labelTextSize: Float,
+        hasWallpaper: Boolean,
     ) {
         val isDark = carContext.isDarkMode
         val morph = if (spec.isActive || spec.isWarning) 1f else 0f
@@ -660,11 +697,19 @@ class CarSurfaceRenderer(
 
         // Clean bold Google Sans Flex label directly beneath the shape ("GPS ON", "Wi-Fi ON", "Bluetooth OFF").
         val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (spec.isActive) palette.onSurface else palette.onSurfaceVariant
+            color = when {
+                hasWallpaper && spec.isActive -> Color.WHITE
+                hasWallpaper -> Color.argb(235, 240, 244, 248)
+                spec.isActive -> palette.onSurface
+                else -> palette.onSurfaceVariant
+            }
             textSize = labelTextSize
             typeface = displayTypeface
             textAlign = Paint.Align.CENTER
             letterSpacing = 0.01f
+            if (hasWallpaper) {
+                setShadowLayer(8f, 0f, 2f, Color.argb(175, 0, 0, 0))
+            }
         }
         val labelTop = cy + radius + labelGap
         val labelBaseline = labelTop - labelPaint.ascent()

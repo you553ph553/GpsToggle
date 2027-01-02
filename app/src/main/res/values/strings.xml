@@ -81,10 +81,46 @@
     <string name="appearance_zoom_value">%1$d %%</string>
     <string name="appearance_zoom_hint" formatted="false">Synchronisé en direct avec Android Auto (80 % à 150 %)</string>
 
+    <string name="section_wallpaper">Fond d\'écran Android Auto</string>
+    <string name="wallpaper_card_title">Fond d\'écran personnalisé</string>
+    <string name="wallpaper_card_desc_empty">Ajoutez une photo affichée derrière les boutons et l\'horloge sur Android Auto.</string>
+    <string name="wallpaper_card_desc_active">Synchronisé en direct avec Android Auto.</string>
+    <string name="wallpaper_action_choose">Choisir</string>
+    <string name="wallpaper_action_change">Changer</string>
+    <string name="wallpaper_action_remove">Supprimer</string>
+    <string name="wallpaper_dim_label">Assombrissement</string>
+    <string name="wallpaper_dim_value">%1$d %%</string>
+    <string name="wallpaper_preview_desc">Aperçu du fond d\'écran</string>
+    <string name="snackbar_wallpaper_updated">Fond d\'écran mis à jour.</string>
+    <string name="snackbar_wallpaper_removed">Fond d\'écran supprimé.</string>
+    <string name="snackbar_wallpaper_failed">Impossible de charger cette image.</string>
+
     <string name="section_clock">Horloge Android Auto</string>
+    <string name="clock_face_title">Cadran</string>
+    <string name="clock_face_moto_layered">Moto Empilé</string>
+    <string name="clock_face_moto_ring">Anneau</string>
+    <string name="clock_face_moto_poster">Poster</string>
+    <string name="clock_face_glass">Verre</string>
+    <string name="clock_face_minimal">Minimal</string>
+    <string name="clock_color_title">Couleurs</string>
+    <string name="clock_color_dynamic">Dynamique</string>
+    <string name="clock_color_ocean">Océan</string>
+    <string name="clock_color_coral">Corail</string>
+    <string name="clock_color_emerald">Émeraude</string>
+    <string name="clock_color_amethyst">Améthyste</string>
+    <string name="clock_color_amber">Ambre</string>
+    <string name="clock_color_mono">Mono</string>
     <string name="clock_style_title">Style</string>
     <string name="clock_style_digital">Numérique</string>
     <string name="clock_style_analog">Analogique</string>
+    <string name="clock_hands_title">Aiguilles</string>
+    <string name="clock_hands_capsule">Capsule</string>
+    <string name="clock_hands_needle">Aiguille</string>
+    <string name="clock_hands_modern">Moderne</string>
+    <string name="clock_time_format_title">Format d\'heure</string>
+    <string name="clock_time_format_auto">Auto</string>
+    <string name="clock_time_format_24h">24h</string>
+    <string name="clock_time_format_12h">12h</string>
     <string name="clock_layout_title">Disposition</string>
     <string name="clock_layout_auto">Auto</string>
     <string name="clock_layout_stacked">Empilée</string>
@@ -95,8 +131,11 @@
     <string name="clock_shape_pill">Pilule</string>
     <string name="clock_shape_cookie">Cookie</string>
     <string name="clock_shape_clover">Trèfle</string>
+    <string name="clock_opacity_title">Opacité du fond</string>
+    <string name="clock_opacity_value">%1$d %%</string>
     <string name="clock_option_date">Afficher la date</string>
     <string name="clock_option_seconds">Afficher les secondes</string>
+    <string name="clock_option_numerals">Chiffres cardinaux (12/3/6/9)</string>
 
     <string name="menu_update_title">Mises à jour</string>
     <string name="menu_update_subtitle_default">Version %1$s · GitHub Releases</string>

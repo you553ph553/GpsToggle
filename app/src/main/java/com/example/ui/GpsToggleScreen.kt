@@ -74,9 +74,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ApkInstallLaunchResult
+import com.example.ClockAnalogHands
+import com.example.ClockColorTheme
 import com.example.ClockDigitalLayout
+import com.example.ClockFace
 import com.example.ClockShape
 import com.example.ClockStyle
+import com.example.ClockTimeFormat
 import com.example.GpsToggleViewModel
 import com.example.GpsUiEvent
 import com.example.GpsUiState
@@ -365,11 +369,20 @@ fun GpsToggleScreen(
                                     uiState = uiState,
                                     onRefreshClick = { viewModel.refreshStatus(notifyPermissionCheck = true) },
                                     onZoomChange = viewModel::onTileZoomChanged,
+                                    onWallpaperPicked = viewModel::onWallpaperPicked,
+                                    onWallpaperRemove = viewModel::onWallpaperRemoved,
+                                    onWallpaperDimChange = viewModel::onWallpaperDimChanged,
+                                    onClockFaceChange = viewModel::onClockFaceChanged,
+                                    onClockColorThemeChange = viewModel::onClockColorThemeChanged,
                                     onClockStyleChange = viewModel::onClockStyleChanged,
+                                    onClockAnalogHandsChange = viewModel::onClockAnalogHandsChanged,
+                                    onClockTimeFormatChange = viewModel::onClockTimeFormatChanged,
                                     onClockLayoutChange = viewModel::onClockDigitalLayoutChanged,
                                     onClockShapeChange = viewModel::onClockShapeChanged,
+                                    onClockOpacityChange = viewModel::onClockOpacityChanged,
                                     onClockShowDateChange = viewModel::onClockShowDateChanged,
                                     onClockShowSecondsChange = viewModel::onClockShowSecondsChanged,
+                                    onClockShowNumeralsChange = viewModel::onClockShowNumeralsChanged,
                                     onCopyCommand = copyCommand,
                                     onRecheckPermission = { viewModel.refreshStatus(notifyPermissionCheck = true) },
                                     onToggleCommandVisibility = viewModel::toggleCommandVisibilityWhenGranted,
@@ -456,11 +469,20 @@ private fun SettingsTabContent(
     uiState: GpsUiState,
     onRefreshClick: () -> Unit,
     onZoomChange: (Float) -> Unit,
+    onWallpaperPicked: (Uri) -> Unit,
+    onWallpaperRemove: () -> Unit,
+    onWallpaperDimChange: (Float) -> Unit,
+    onClockFaceChange: (ClockFace) -> Unit,
+    onClockColorThemeChange: (ClockColorTheme) -> Unit,
     onClockStyleChange: (ClockStyle) -> Unit,
+    onClockAnalogHandsChange: (ClockAnalogHands) -> Unit,
+    onClockTimeFormatChange: (ClockTimeFormat) -> Unit,
     onClockLayoutChange: (ClockDigitalLayout) -> Unit,
     onClockShapeChange: (ClockShape) -> Unit,
+    onClockOpacityChange: (Float) -> Unit,
     onClockShowDateChange: (Boolean) -> Unit,
     onClockShowSecondsChange: (Boolean) -> Unit,
+    onClockShowNumeralsChange: (Boolean) -> Unit,
     onCopyCommand: () -> Unit,
     onRecheckPermission: () -> Unit,
     onToggleCommandVisibility: () -> Unit,
@@ -485,13 +507,26 @@ private fun SettingsTabContent(
             onZoomChange = onZoomChange,
         )
 
+        WallpaperOptionsCard(
+            appearance = uiState.appearance,
+            onWallpaperPicked = onWallpaperPicked,
+            onWallpaperRemove = onWallpaperRemove,
+            onWallpaperDimChange = onWallpaperDimChange,
+        )
+
         ClockOptionsCard(
             appearance = uiState.appearance,
+            onClockFaceChange = onClockFaceChange,
+            onClockColorThemeChange = onClockColorThemeChange,
             onClockStyleChange = onClockStyleChange,
+            onClockAnalogHandsChange = onClockAnalogHandsChange,
+            onClockTimeFormatChange = onClockTimeFormatChange,
             onClockLayoutChange = onClockLayoutChange,
             onClockShapeChange = onClockShapeChange,
+            onClockOpacityChange = onClockOpacityChange,
             onClockShowDateChange = onClockShowDateChange,
             onClockShowSecondsChange = onClockShowSecondsChange,
+            onClockShowNumeralsChange = onClockShowNumeralsChange,
         )
 
         PixelAdbCard(

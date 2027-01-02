@@ -42,6 +42,14 @@ internal fun formatMotoDateParts(now: Date, locale: Locale = Locale.getDefault()
     )
 }
 
+internal fun resolveUse24Hour(context: Context, timeFormat: ClockTimeFormat): Boolean {
+    return when (timeFormat) {
+        ClockTimeFormat.H24 -> true
+        ClockTimeFormat.H12 -> false
+        ClockTimeFormat.AUTO -> DateFormat.is24HourFormat(context)
+    }
+}
+
 internal fun blendArgb(colorA: Int, colorB: Int, ratio: Float): Int {
     val t = ratio.coerceIn(0f, 1f)
     val a = (Color.alpha(colorA) + (Color.alpha(colorB) - Color.alpha(colorA)) * t).toInt()
@@ -56,8 +64,8 @@ internal fun withAlpha(color: Int, alpha: Int): Int {
 }
 
 /**
- * Renders Motorola Moto Widget Material You inspired clock faces (digital stacked,
- * digital horizontal, and analog) on the Android Auto Canvas surface.
+ * Renders Motorola Moto Widget Material You inspired clock faces (Moto Layered, Ring,
+ * Poster, Glass, Minimal) across all shapes, color themes, digital layouts, and analog hand styles.
  */
 internal object MotoClockRenderer {
 
@@ -73,132 +81,124 @@ internal object MotoClockRenderer {
         if (rect.width() <= 0f || rect.height() <= 0f) return
 
         val now = Date()
-        val is24h = DateFormat.is24HourFormat(context)
+        val cal = Calendar.getInstance().apply { time = now }
+        val is24h = resolveUse24Hour(context, settings.clockTimeFormat)
         val hourText = SimpleDateFormat(if (is24h) "HH" else "hh", Locale.getDefault()).format(now)
         val minuteText = SimpleDateFormat("mm", Locale.getDefault()).format(now)
         val secondText = SimpleDateFormat("ss", Locale.getDefault()).format(now)
+        val amPmText = if (is24h) null else {
+            if (cal.get(Calendar.AM_PM) == Calendar.AM) "AM" else "PM"
+        }
         val dateParts = formatMotoDateParts(now)
-
         val minDim = min(rect.width(), rect.height())
 
-        // Harmonized tonal layers inspired by Moto Widget Material You
-        val outerTop = if (isDarkMode) {
-            blendArgb(palette.surfaceTileOff, palette.secondaryContainer, 0.45f)
-        } else {
-            blendArgb(palette.secondaryContainer, Color.WHITE, 0.28f)
-        }
-        val outerBottom = if (isDarkMode) {
-            blendArgb(palette.surfaceTileOff, palette.primaryContainer, 0.22f)
-        } else {
-            blendArgb(palette.secondaryContainer, palette.primaryContainer, 0.36f)
-        }
-        val innerSurfaceColor = if (isDarkMode) {
-            blendArgb(palette.background, palette.surfaceTileOff, 0.58f)
-        } else {
-            blendArgb(Color.WHITE, palette.secondaryContainer, 0.26f)
-        }
-        val datePillBg = if (isDarkMode) {
-            withAlpha(palette.background, 168)
-        } else {
-            withAlpha(Color.WHITE, 195)
-        }
-        val secPillBg = palette.tertiaryContainer
-        val secPillText = palette.onTertiaryContainer
+        val clockColors = ClockThemePalette.resolve(
+            theme = settings.clockColorTheme,
+            face = settings.clockFace,
+            basePalette = palette,
+            isDarkMode = isDarkMode,
+            opacity = settings.clockOpacity,
+        )
 
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                rect.left,
-                rect.top,
-                rect.right,
-                rect.bottom,
-                outerTop,
-                outerBottom,
-                Shader.TileMode.CLAMP,
-            )
-            style = Paint.Style.FILL
-        }
-        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(
-                if (isDarkMode) palette.primary else palette.outlineVariant,
-                if (isDarkMode) 68 else 110,
-            )
-            style = Paint.Style.STROKE
-            strokeWidth = (minDim * 0.012f).coerceIn(1.5f, 3.2f)
-        }
-
-        drawOuterShell(canvas, rect, settings.clockShape, minDim, bgPaint, strokePaint)
-
-        // Subtle recessed inner tonal layer for authentic Moto Widget layered depth
+        val isMinimal = settings.clockFace == ClockFace.MINIMAL
+        val isRing = settings.clockFace == ClockFace.MOTO_RING
+        val isPoster = settings.clockFace == ClockFace.MOTO_POSTER
         val isScalloped = settings.clockShape == ClockShape.COOKIE ||
             settings.clockShape == ClockShape.CLOVER
-        val innerFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(innerSurfaceColor, if (isDarkMode) 150 else 135)
-            style = Paint.Style.FILL
-        }
-        val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(palette.primary, if (isDarkMode) 36 else 28)
-            style = Paint.Style.STROKE
-            strokeWidth = (minDim * 0.008f).coerceIn(1f, 2.2f)
+
+        // 1. Outer shell (skip for MINIMAL floating look)
+        if (!isMinimal) {
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    rect.left,
+                    rect.top,
+                    rect.right,
+                    rect.bottom,
+                    clockColors.outerTop,
+                    clockColors.outerBottom,
+                    Shader.TileMode.CLAMP,
+                )
+                style = Paint.Style.FILL
+            }
+            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = clockColors.outerRim
+                style = Paint.Style.STROKE
+                strokeWidth = (minDim * if (isRing) 0.020f else 0.013f).coerceIn(1.5f, 4.5f)
+            }
+            drawOuterShell(canvas, rect, settings.clockShape, minDim, bgPaint, strokePaint)
         }
 
+        // 2. Inner recessed tonal layer (for MOTO_LAYERED and GLASS)
+        val hasInnerLayer = Color.alpha(clockColors.innerSurface) > 0 && !isMinimal && !isRing && !isPoster
+        if (hasInnerLayer) {
+            val innerFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = clockColors.innerSurface
+                style = Paint.Style.FILL
+            }
+            val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = clockColors.innerRim
+                style = Paint.Style.STROKE
+                strokeWidth = (minDim * 0.008f).coerceIn(1f, 2.2f)
+            }
+            if (settings.clockStyle == ClockStyle.ANALOG) {
+                val dialR = minDim * (if (isScalloped) 0.39f else 0.43f)
+                canvas.drawCircle(rect.centerX(), rect.centerY(), dialR, innerFillPaint)
+                canvas.drawCircle(rect.centerX(), rect.centerY(), dialR, innerRimPaint)
+            } else {
+                drawDigitalInnerBezel(canvas, rect, settings.clockShape, minDim, innerFillPaint, innerRimPaint)
+            }
+        }
+
+        // 3. MOTO_RING signature minute progress sweep arc
+        if (isRing) {
+            val seconds = cal.get(Calendar.SECOND)
+            val minuteFrac = (cal.get(Calendar.MINUTE) + seconds / 60f) / 60f
+            val sweepAngle = (minuteFrac * 360f).coerceIn(6f, 360f)
+            val ringPad = (minDim * 0.055f).coerceAtLeast(10f)
+            val arcStroke = (minDim * 0.026f).coerceIn(4f, 10f)
+            val arcRect = if (settings.clockShape == ClockShape.SQUIRCLE || settings.clockShape == ClockShape.PILL) {
+                val r = min(rect.width(), rect.height()) / 2f - ringPad
+                RectF(rect.centerX() - r, rect.centerY() - r, rect.centerX() + r, rect.centerY() + r)
+            } else {
+                val r = minDim * (if (isScalloped) 0.37f else 0.435f)
+                RectF(rect.centerX() - r, rect.centerY() - r, rect.centerX() + r, rect.centerY() + r)
+            }
+            val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = clockColors.trackColor
+                style = Paint.Style.STROKE
+                strokeWidth = arcStroke
+                strokeCap = Paint.Cap.ROUND
+            }
+            val sweepPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = clockColors.accent
+                style = Paint.Style.STROKE
+                strokeWidth = arcStroke
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawArc(arcRect, 0f, 360f, false, trackPaint)
+            canvas.drawArc(arcRect, -90f, sweepAngle, false, sweepPaint)
+        }
+
+        // 4. Clock face content (analog or digital)
         if (settings.clockStyle == ClockStyle.ANALOG) {
-            val dialR = minDim * (if (isScalloped) 0.39f else 0.43f)
-            canvas.drawCircle(rect.centerX(), rect.centerY(), dialR, innerFillPaint)
-            canvas.drawCircle(rect.centerX(), rect.centerY(), dialR, innerRimPaint)
+            val dialR = minDim * (if (isScalloped) 0.385f else if (isRing) 0.39f else 0.425f)
             drawAnalogFace(
                 canvas = canvas,
                 cx = rect.centerX(),
                 cy = rect.centerY(),
                 dialRadius = dialR,
-                now = now,
+                cal = cal,
                 dateParts = dateParts,
                 showDate = settings.clockShowDate,
                 showSeconds = settings.clockShowSeconds,
-                palette = palette,
-                dialBgColor = innerSurfaceColor,
-                datePillBg = datePillBg,
-                isDarkMode = isDarkMode,
+                showNumerals = settings.clockShowNumerals,
+                handsStyle = settings.clockAnalogHands,
+                colors = clockColors,
+                isMinimal = isMinimal,
+                isPoster = isPoster,
                 displayTypeface = displayTypeface,
             )
             return
-        }
-
-        // Digital recessed inner bezel
-        when (settings.clockShape) {
-            ClockShape.SQUIRCLE -> {
-                val inset = minDim * 0.055f
-                val innerRect = RectF(
-                    rect.left + inset,
-                    rect.top + inset,
-                    rect.right - inset,
-                    rect.bottom - inset,
-                )
-                val r = (minDim * 0.20f).coerceAtLeast(18f)
-                canvas.drawRoundRect(innerRect, r, r, innerFillPaint)
-                canvas.drawRoundRect(innerRect, r, r, innerRimPaint)
-            }
-            ClockShape.PILL -> {
-                val inset = minDim * 0.055f
-                val innerRect = RectF(
-                    rect.left + inset,
-                    rect.top + inset,
-                    rect.right - inset,
-                    rect.bottom - inset,
-                )
-                val r = min(innerRect.width(), innerRect.height()) / 2f
-                canvas.drawRoundRect(innerRect, r, r, innerFillPaint)
-                canvas.drawRoundRect(innerRect, r, r, innerRimPaint)
-            }
-            ClockShape.CIRCLE -> {
-                val innerR = minDim * 0.445f
-                canvas.drawCircle(rect.centerX(), rect.centerY(), innerR, innerFillPaint)
-                canvas.drawCircle(rect.centerX(), rect.centerY(), innerR, innerRimPaint)
-            }
-            ClockShape.COOKIE, ClockShape.CLOVER -> {
-                val innerR = minDim * (if (settings.clockShape == ClockShape.COOKIE) 0.41f else 0.39f)
-                canvas.drawCircle(rect.centerX(), rect.centerY(), innerR, innerFillPaint)
-                canvas.drawCircle(rect.centerX(), rect.centerY(), innerR, innerRimPaint)
-            }
         }
 
         val useStacked = when (settings.clockDigitalLayout) {
@@ -214,13 +214,13 @@ internal object MotoClockRenderer {
                 hourText = hourText,
                 minuteText = minuteText,
                 secondText = secondText,
+                amPmText = amPmText,
                 dateParts = dateParts,
                 showDate = settings.clockShowDate,
                 showSeconds = settings.clockShowSeconds,
-                palette = palette,
-                datePillBg = datePillBg,
-                secPillBg = secPillBg,
-                secPillText = secPillText,
+                colors = clockColors,
+                isMinimal = isMinimal,
+                isPoster = isPoster,
                 displayTypeface = displayTypeface,
             )
         } else {
@@ -230,13 +230,13 @@ internal object MotoClockRenderer {
                 hourText = hourText,
                 minuteText = minuteText,
                 secondText = secondText,
+                amPmText = amPmText,
                 dateParts = dateParts,
                 showDate = settings.clockShowDate,
                 showSeconds = settings.clockShowSeconds,
-                palette = palette,
-                datePillBg = datePillBg,
-                secPillBg = secPillBg,
-                secPillText = secPillText,
+                colors = clockColors,
+                isMinimal = isMinimal,
+                isPoster = isPoster,
                 displayTypeface = displayTypeface,
             )
         }
@@ -289,45 +289,83 @@ internal object MotoClockRenderer {
         }
     }
 
+    private fun drawDigitalInnerBezel(
+        canvas: Canvas,
+        rect: RectF,
+        shape: ClockShape,
+        minDim: Float,
+        innerFillPaint: Paint,
+        innerRimPaint: Paint,
+    ) {
+        when (shape) {
+            ClockShape.SQUIRCLE -> {
+                val inset = minDim * 0.055f
+                val innerRect = RectF(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset)
+                val r = (minDim * 0.20f).coerceAtLeast(18f)
+                canvas.drawRoundRect(innerRect, r, r, innerFillPaint)
+                canvas.drawRoundRect(innerRect, r, r, innerRimPaint)
+            }
+            ClockShape.PILL -> {
+                val inset = minDim * 0.055f
+                val innerRect = RectF(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset)
+                val r = min(innerRect.width(), innerRect.height()) / 2f
+                canvas.drawRoundRect(innerRect, r, r, innerFillPaint)
+                canvas.drawRoundRect(innerRect, r, r, innerRimPaint)
+            }
+            ClockShape.CIRCLE -> {
+                val innerR = minDim * 0.445f
+                canvas.drawCircle(rect.centerX(), rect.centerY(), innerR, innerFillPaint)
+                canvas.drawCircle(rect.centerX(), rect.centerY(), innerR, innerRimPaint)
+            }
+            ClockShape.COOKIE, ClockShape.CLOVER -> {
+                val innerR = minDim * (if (shape == ClockShape.COOKIE) 0.41f else 0.39f)
+                canvas.drawCircle(rect.centerX(), rect.centerY(), innerR, innerFillPaint)
+                canvas.drawCircle(rect.centerX(), rect.centerY(), innerR, innerRimPaint)
+            }
+        }
+    }
+
     private fun drawDigitalStacked(
         canvas: Canvas,
         rect: RectF,
         hourText: String,
         minuteText: String,
         secondText: String,
+        amPmText: String?,
         dateParts: MotoDateParts,
         showDate: Boolean,
         showSeconds: Boolean,
-        palette: ExpressiveColors,
-        datePillBg: Int,
-        secPillBg: Int,
-        secPillText: Int,
+        colors: ClockColorsArgb,
+        isMinimal: Boolean,
+        isPoster: Boolean,
         displayTypeface: Typeface,
     ) {
         val minDim = min(rect.width(), rect.height())
         val cx = rect.centerX()
 
-        val hasBottomPills = showDate || showSeconds
+        val hasBottomPills = showDate || showSeconds || amPmText != null
         var digitSize = min(
-            rect.height() * (if (hasBottomPills) 0.34f else 0.40f),
-            rect.width() * 0.52f,
+            rect.height() * (if (isPoster) 0.38f else if (hasBottomPills) 0.335f else 0.41f),
+            rect.width() * (if (isPoster) 0.56f else 0.50f),
         )
         val hourPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.onSurface
+            color = colors.hourColor
             textSize = digitSize
             typeface = displayTypeface
             textAlign = Paint.Align.CENTER
-            letterSpacing = -0.04f
+            letterSpacing = if (isPoster) -0.055f else -0.04f
+            if (isMinimal) setShadowLayer(12f, 0f, 3f, withAlpha(Color.BLACK, 130))
         }
         val minutePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.primary
+            color = colors.minuteColor
             textSize = digitSize
             typeface = displayTypeface
             textAlign = Paint.Align.CENTER
-            letterSpacing = -0.04f
+            letterSpacing = if (isPoster) -0.055f else -0.04f
+            if (isMinimal) setShadowLayer(12f, 0f, 3f, withAlpha(Color.BLACK, 130))
         }
 
-        val maxDigitW = rect.width() * 0.68f
+        val maxDigitW = rect.width() * (if (isPoster) 0.76f else 0.66f)
         val measuredMax = maxOf(hourPaint.measureText(hourText), minutePaint.measureText(minuteText))
         if (measuredMax > maxDigitW && measuredMax > 0f) {
             digitSize *= maxDigitW / measuredMax
@@ -335,38 +373,52 @@ internal object MotoClockRenderer {
             minutePaint.textSize = digitSize
         }
 
-        // Tight Moto-style stacked numerals using optical cap height
         val capH = digitSize * 0.72f
-        val lineGap = digitSize * 0.06f
-        val pillH = (minDim * 0.125f).coerceIn(22f, 40f)
-        val pillGap = if (hasBottomPills) (minDim * 0.06f).coerceIn(10f, 22f) else 0f
+        val lineGap = digitSize * (if (isPoster) 0.03f else 0.06f)
+        val pillH = (minDim * 0.12f).coerceIn(22f, 38f)
+        val pillGap = if (hasBottomPills) (minDim * 0.055f).coerceIn(10f, 20f) else 0f
         val totalH = capH * 2f + lineGap + pillGap + (if (hasBottomPills) pillH else 0f)
 
         val topY = rect.centerY() - totalH / 2f
         val hourBaseline = topY + capH
         val minuteBaseline = hourBaseline + lineGap + capH
 
+        if (isPoster) {
+            // Subtle horizontal poster divider pill behind minutes
+            val minW = minutePaint.measureText(minuteText) + digitSize * 0.24f
+            val minPadY = digitSize * 0.11f
+            val minRect = RectF(
+                cx - minW / 2f,
+                minuteBaseline - capH - minPadY * 0.55f,
+                cx + minW / 2f,
+                minuteBaseline + minPadY,
+            )
+            val posterPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = withAlpha(colors.hourColor, 34)
+                style = Paint.Style.FILL
+            }
+            canvas.drawRoundRect(minRect, minRect.height() * 0.34f, minRect.height() * 0.34f, posterPillPaint)
+        }
+
         canvas.drawText(hourText, cx, hourBaseline, hourPaint)
         canvas.drawText(minuteText, cx, minuteBaseline, minutePaint)
 
         if (hasBottomPills) {
             val pillCenterY = minuteBaseline + pillGap + pillH / 2f
-            val pillTextSize = (pillH * 0.48f).coerceIn(11f, 20f)
+            val pillTextSize = (pillH * 0.48f).coerceIn(11f, 19f)
             drawBottomStatusPills(
                 canvas = canvas,
                 centerX = cx,
                 centerY = pillCenterY,
                 pillH = pillH,
                 textSize = pillTextSize,
-                maxRowWidth = rect.width() * 0.76f,
+                maxRowWidth = rect.width() * 0.78f,
                 dateParts = dateParts,
                 secondText = secondText,
+                amPmText = amPmText,
                 showDate = showDate,
                 showSeconds = showSeconds,
-                palette = palette,
-                datePillBg = datePillBg,
-                secPillBg = secPillBg,
-                secPillText = secPillText,
+                colors = colors,
                 displayTypeface = displayTypeface,
             )
         }
@@ -378,13 +430,13 @@ internal object MotoClockRenderer {
         hourText: String,
         minuteText: String,
         secondText: String,
+        amPmText: String?,
         dateParts: MotoDateParts,
         showDate: Boolean,
         showSeconds: Boolean,
-        palette: ExpressiveColors,
-        datePillBg: Int,
-        secPillBg: Int,
-        secPillText: Int,
+        colors: ClockColorsArgb,
+        isMinimal: Boolean,
+        isPoster: Boolean,
         displayTypeface: Typeface,
     ) {
         val minDim = min(rect.width(), rect.height())
@@ -395,18 +447,20 @@ internal object MotoClockRenderer {
             rect.width() * (if (showSeconds) 0.27f else 0.34f),
         )
         val hourPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.onSurface
+            color = colors.hourColor
             textSize = digitSize
             typeface = displayTypeface
             textAlign = Paint.Align.LEFT
-            letterSpacing = -0.04f
+            letterSpacing = if (isPoster) -0.055f else -0.04f
+            if (isMinimal) setShadowLayer(12f, 0f, 3f, withAlpha(Color.BLACK, 130))
         }
         val minutePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.primary
+            color = colors.minuteColor
             textSize = digitSize
             typeface = displayTypeface
             textAlign = Paint.Align.LEFT
-            letterSpacing = -0.04f
+            letterSpacing = if (isPoster) -0.055f else -0.04f
+            if (isMinimal) setShadowLayer(12f, 0f, 3f, withAlpha(Color.BLACK, 130))
         }
 
         fun measureRowWidth(size: Float): Float {
@@ -415,11 +469,12 @@ internal object MotoClockRenderer {
             val hw = hourPaint.measureText(hourText)
             val mw = minutePaint.measureText(minuteText)
             val colonW = size * 0.24f
-            val secW = if (showSeconds) size * 0.46f else 0f
-            return hw + colonW + mw + secW
+            val secW = if (showSeconds) size * 0.45f else 0f
+            val amPmW = if (amPmText != null && !showSeconds) size * 0.34f else 0f
+            return hw + colonW + mw + secW + amPmW
         }
 
-        val maxTimeW = rect.width() * 0.80f
+        val maxTimeW = rect.width() * 0.82f
         var rowW = measureRowWidth(digitSize)
         if (rowW > maxTimeW && rowW > 0f) {
             digitSize *= maxTimeW / rowW
@@ -427,9 +482,10 @@ internal object MotoClockRenderer {
         }
 
         val capH = digitSize * 0.72f
-        val pillH = (minDim * 0.135f).coerceIn(22f, 40f)
-        val dateGap = if (showDate) (minDim * 0.065f).coerceIn(10f, 22f) else 0f
-        val totalH = capH + dateGap + (if (showDate) pillH else 0f)
+        val pillH = (minDim * 0.135f).coerceIn(22f, 38f)
+        val hasBottomPills = showDate || (showSeconds && amPmText != null)
+        val dateGap = if (hasBottomPills) (minDim * 0.065f).coerceIn(10f, 22f) else 0f
+        val totalH = capH + dateGap + (if (hasBottomPills) pillH else 0f)
 
         val topY = rect.centerY() - totalH / 2f
         val baseline = topY + capH
@@ -439,13 +495,13 @@ internal object MotoClockRenderer {
         canvas.drawText(hourText, cursorX, baseline, hourPaint)
         cursorX += hourPaint.measureText(hourText)
 
-        // Signature Moto stacked dot colon in primary accent
         val colonW = digitSize * 0.24f
         val dotR = (digitSize * 0.056f).coerceIn(3f, 10f)
         val dotOffset = capH * 0.21f
         val colonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.primary
+            color = if (isPoster) colors.hourColor else colors.accent
             style = Paint.Style.FILL
+            if (isMinimal) setShadowLayer(8f, 0f, 2f, withAlpha(Color.BLACK, 120))
         }
         canvas.drawCircle(cursorX + colonW / 2f, opticalMidY - dotOffset, dotR, colonPaint)
         canvas.drawCircle(cursorX + colonW / 2f, opticalMidY + dotOffset, dotR, colonPaint)
@@ -456,33 +512,46 @@ internal object MotoClockRenderer {
 
         if (showSeconds) {
             val secGap = digitSize * 0.09f
-            val secW = digitSize * 0.37f
+            val secW = digitSize * 0.36f
             val secH = (capH * 0.56f).coerceIn(22f, 52f)
-            val secRect = RectF(
-                cursorX + secGap,
-                opticalMidY - secH / 2f,
-                cursorX + secGap + secW,
-                opticalMidY + secH / 2f,
-            )
+            val secRect = RectF(cursorX + secGap, opticalMidY - secH / 2f, cursorX + secGap + secW, opticalMidY + secH / 2f)
             val secBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = secPillBg
+                color = if (isPoster) colors.datePillBg else colors.secondaryAccent
                 style = Paint.Style.FILL
             }
             canvas.drawRoundRect(secRect, secH / 2f, secH / 2f, secBgPaint)
 
             val secTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = secPillText
+                color = if (isPoster) colors.dateText else colors.onSecondaryAccent
                 textSize = secH * 0.54f
                 typeface = displayTypeface
                 textAlign = Paint.Align.CENTER
             }
             val secBaseline = secRect.centerY() - (secTextPaint.ascent() + secTextPaint.descent()) / 2f
             canvas.drawText(secondText, secRect.centerX(), secBaseline, secTextPaint)
+        } else if (amPmText != null) {
+            val tagGap = digitSize * 0.08f
+            val tagW = digitSize * 0.26f
+            val tagH = (capH * 0.42f).coerceIn(18f, 38f)
+            val tagRect = RectF(cursorX + tagGap, opticalMidY - tagH / 2f, cursorX + tagGap + tagW, opticalMidY + tagH / 2f)
+            val tagBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.datePillBg
+                style = Paint.Style.FILL
+            }
+            canvas.drawRoundRect(tagRect, tagH / 2f, tagH / 2f, tagBg)
+            val tagPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.dateText
+                textSize = tagH * 0.54f
+                typeface = displayTypeface
+                textAlign = Paint.Align.CENTER
+            }
+            val tagBase = tagRect.centerY() - (tagPaint.ascent() + tagPaint.descent()) / 2f
+            canvas.drawText(amPmText, tagRect.centerX(), tagBase, tagPaint)
         }
 
-        if (showDate) {
+        if (hasBottomPills) {
             val pillCenterY = baseline + dateGap + pillH / 2f
-            val pillTextSize = (pillH * 0.48f).coerceIn(11f, 20f)
+            val pillTextSize = (pillH * 0.48f).coerceIn(11f, 19f)
             drawBottomStatusPills(
                 canvas = canvas,
                 centerX = cx,
@@ -492,12 +561,10 @@ internal object MotoClockRenderer {
                 maxRowWidth = rect.width() * 0.78f,
                 dateParts = dateParts,
                 secondText = secondText,
-                showDate = true,
+                amPmText = if (showSeconds) amPmText else null,
+                showDate = showDate,
                 showSeconds = false,
-                palette = palette,
-                datePillBg = datePillBg,
-                secPillBg = secPillBg,
-                secPillText = secPillText,
+                colors = colors,
                 displayTypeface = displayTypeface,
             )
         }
@@ -512,63 +579,61 @@ internal object MotoClockRenderer {
         maxRowWidth: Float,
         dateParts: MotoDateParts,
         secondText: String,
+        amPmText: String?,
         showDate: Boolean,
         showSeconds: Boolean,
-        palette: ExpressiveColors,
-        datePillBg: Int,
-        secPillBg: Int,
-        secPillText: Int,
+        colors: ClockColorsArgb,
         displayTypeface: Typeface,
     ) {
-        val gap = if (showDate && showSeconds) pillH * 0.28f else 0f
+        val gap = pillH * 0.24f
         var resolvedTextSize = textSize
-        val padH = pillH * 0.48f
+        val padH = pillH * 0.46f
 
         val dayPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.onSurfaceVariant
+            color = colors.dateDayText
             this.textSize = resolvedTextSize
             typeface = displayTypeface
             letterSpacing = 0.06f
         }
         val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.onSurface
+            color = colors.dateText
             this.textSize = resolvedTextSize
             typeface = displayTypeface
             letterSpacing = 0.04f
         }
-        val secPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = secPillText
+        val badgePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.onSecondaryAccent
             this.textSize = resolvedTextSize
             typeface = displayTypeface
             textAlign = Paint.Align.CENTER
         }
 
-        fun calcWidth(): Triple<Float, Float, Float> {
+        val itemsCount = (if (showDate) 1 else 0) + (if (showSeconds) 1 else 0) + (if (amPmText != null) 1 else 0)
+        val totalGap = if (itemsCount > 1) gap * (itemsCount - 1) else 0f
+
+        fun measureWidths(): Triple<Float, Float, Float> {
             val dotSpace = resolvedTextSize * 0.85f
             val dateW = if (showDate) {
                 padH * 2f + dayPaint.measureText(dateParts.weekday) + dotSpace + datePaint.measureText(dateParts.dayMonth)
-            } else {
-                0f
-            }
-            val secW = if (showSeconds) {
-                maxOf(pillH * 1.15f, secPaint.measureText(secondText) + padH * 1.1f)
-            } else {
-                0f
-            }
-            return Triple(dateW, secW, dateW + gap + secW)
+            } else 0f
+            val secW = if (showSeconds) maxOf(pillH * 1.15f, badgePaint.measureText(secondText) + padH * 1.0f) else 0f
+            val amW = if (amPmText != null) maxOf(pillH * 1.25f, datePaint.measureText(amPmText) + padH * 1.0f) else 0f
+            return Triple(dateW, secW, amW)
         }
 
-        var (dateW, secW, totalW) = calcWidth()
+        var (dateW, secW, amW) = measureWidths()
+        var totalW = dateW + secW + amW + totalGap
         if (totalW > maxRowWidth && totalW > 0f) {
             val s = maxRowWidth / totalW
             resolvedTextSize *= s
             dayPaint.textSize = resolvedTextSize
             datePaint.textSize = resolvedTextSize
-            secPaint.textSize = resolvedTextSize
-            val shrunk = calcWidth()
+            badgePaint.textSize = resolvedTextSize
+            val shrunk = measureWidths()
             dateW = shrunk.first
             secW = shrunk.second
-            totalW = shrunk.third
+            amW = shrunk.third
+            totalW = dateW + secW + amW + totalGap
         }
 
         var cursorX = centerX - totalW / 2f
@@ -578,7 +643,7 @@ internal object MotoClockRenderer {
         if (showDate) {
             val pillRect = RectF(cursorX, pillTop, cursorX + dateW, pillBottom)
             val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = datePillBg
+                color = colors.datePillBg
                 style = Paint.Style.FILL
             }
             canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, bgPaint)
@@ -590,7 +655,7 @@ internal object MotoClockRenderer {
 
             val dotSpace = resolvedTextSize * 0.85f
             val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = palette.primary
+                color = colors.accent
                 style = Paint.Style.FILL
             }
             canvas.drawCircle(tx + dotSpace / 2f, centerY, (resolvedTextSize * 0.16f).coerceIn(2f, 4f), dotPaint)
@@ -600,15 +665,29 @@ internal object MotoClockRenderer {
             cursorX += dateW + gap
         }
 
+        if (amPmText != null) {
+            val amRect = RectF(cursorX, pillTop, cursorX + amW, pillBottom)
+            val amBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.datePillBg
+                style = Paint.Style.FILL
+            }
+            canvas.drawRoundRect(amRect, pillH / 2f, pillH / 2f, amBg)
+            datePaint.textAlign = Paint.Align.CENTER
+            val baseline = centerY - (datePaint.ascent() + datePaint.descent()) / 2f
+            canvas.drawText(amPmText, amRect.centerX(), baseline, datePaint)
+            datePaint.textAlign = Paint.Align.LEFT
+            cursorX += amW + gap
+        }
+
         if (showSeconds) {
             val secRect = RectF(cursorX, pillTop, cursorX + secW, pillBottom)
             val secBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = secPillBg
+                color = colors.secondaryAccent
                 style = Paint.Style.FILL
             }
             canvas.drawRoundRect(secRect, pillH / 2f, pillH / 2f, secBgPaint)
-            val baseline = centerY - (secPaint.ascent() + secPaint.descent()) / 2f
-            canvas.drawText(secondText, secRect.centerX(), baseline, secPaint)
+            val baseline = centerY - (badgePaint.ascent() + badgePaint.descent()) / 2f
+            canvas.drawText(secondText, secRect.centerX(), baseline, badgePaint)
         }
     }
 
@@ -617,36 +696,36 @@ internal object MotoClockRenderer {
         cx: Float,
         cy: Float,
         dialRadius: Float,
-        now: Date,
+        cal: Calendar,
         dateParts: MotoDateParts,
         showDate: Boolean,
         showSeconds: Boolean,
-        palette: ExpressiveColors,
-        dialBgColor: Int,
-        datePillBg: Int,
-        isDarkMode: Boolean,
+        showNumerals: Boolean,
+        handsStyle: ClockAnalogHands,
+        colors: ClockColorsArgb,
+        isMinimal: Boolean,
+        isPoster: Boolean,
         displayTypeface: Typeface,
     ) {
-        val cal = Calendar.getInstance().apply { time = now }
         val seconds = cal.get(Calendar.SECOND)
         val minutes = cal.get(Calendar.MINUTE) + seconds / 60f
         val hours = (cal.get(Calendar.HOUR) % 12) + minutes / 60f
 
-        // Delicate concentric inner track ring
-        val innerTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(palette.outlineVariant, if (isDarkMode) 56 else 78)
-            style = Paint.Style.STROKE
-            strokeWidth = (dialRadius * 0.014f).coerceIn(1f, 2.5f)
+        if (!isMinimal) {
+            val innerTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.trackColor
+                style = Paint.Style.STROKE
+                strokeWidth = (dialRadius * 0.014f).coerceIn(1f, 2.5f)
+            }
+            canvas.drawCircle(cx, cy, dialRadius * 0.875f, innerTrackPaint)
         }
-        canvas.drawCircle(cx, cy, dialRadius * 0.875f, innerTrackPaint)
 
-        // Moto Widget indices: bold rounded capsule pills at 12/3/6/9, crisp dots in between
-        val cardinalPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            strokeCap = Paint.Cap.ROUND
+        val cardinalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            strokeCap = if (handsStyle == ClockAnalogHands.MODERN) Paint.Cap.SQUARE else Paint.Cap.ROUND
             style = Paint.Style.STROKE
         }
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(palette.onSurfaceVariant, if (isDarkMode) 115 else 105)
+            color = withAlpha(colors.numeralColor, if (isMinimal) 160 else 120)
             style = Paint.Style.FILL
         }
 
@@ -656,8 +735,12 @@ internal object MotoClockRenderer {
             val sinA = sin(angle).toFloat()
             if (i % 3 == 0) {
                 val isTwelve = i == 0
-                cardinalPillPaint.color = if (isTwelve) palette.primary else palette.onSurface
-                cardinalPillPaint.strokeWidth = (dialRadius * if (isTwelve) 0.068f else 0.052f).coerceIn(2.5f, 10f)
+                cardinalPaint.color = if (isTwelve && !isPoster) colors.accent else colors.hourColor
+                cardinalPaint.strokeWidth = when (handsStyle) {
+                    ClockAnalogHands.NEEDLE -> (dialRadius * if (isTwelve) 0.036f else 0.026f).coerceIn(2f, 6f)
+                    ClockAnalogHands.MODERN -> (dialRadius * if (isTwelve) 0.080f else 0.060f).coerceIn(3f, 12f)
+                    ClockAnalogHands.CAPSULE -> (dialRadius * if (isTwelve) 0.068f else 0.052f).coerceIn(2.5f, 10f)
+                }
                 val inner = dialRadius * if (isTwelve) 0.785f else 0.815f
                 val outer = dialRadius * 0.915f
                 canvas.drawLine(
@@ -665,28 +748,28 @@ internal object MotoClockRenderer {
                     cy + inner * sinA,
                     cx + outer * cosA,
                     cy + outer * sinA,
-                    cardinalPillPaint,
+                    cardinalPaint,
                 )
             } else {
                 val rPos = dialRadius * 0.875f
                 canvas.drawCircle(
                     cx + rPos * cosA,
                     cy + rPos * sinA,
-                    (dialRadius * 0.025f).coerceIn(1.8f, 4.5f),
+                    (dialRadius * 0.024f).coerceIn(1.8f, 4.5f),
                     dotPaint,
                 )
             }
         }
 
-        // Crisp Moto cardinal numerals (12, 3, 6, 9) when dial has comfortable room
-        val drawNumerals = dialRadius >= 56f
+        val drawNumerals = showNumerals && dialRadius >= 56f
         if (drawNumerals) {
             val numSize = (dialRadius * 0.165f).coerceIn(10f, 28f)
             val numPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = palette.onSurfaceVariant
+                color = colors.numeralColor
                 textSize = numSize
                 typeface = displayTypeface
                 textAlign = Paint.Align.CENTER
+                if (isMinimal) setShadowLayer(8f, 0f, 2f, withAlpha(Color.BLACK, 130))
             }
             val numOffset = dialRadius * 0.64f
             val numMidDy = -(numPaint.ascent() + numPaint.descent()) / 2f
@@ -696,13 +779,12 @@ internal object MotoClockRenderer {
             canvas.drawText("9", cx - numOffset, cy + numMidDy, numPaint)
         }
 
-        // Compact date pill safely positioned between pivot and the "6" marker
         if (showDate) {
             val pillLabel = "${dateParts.weekday} ${dateParts.dayNumber}"
             val pillH = (dialRadius * 0.19f).coerceIn(18f, 34f)
             val textSize = (pillH * 0.56f).coerceIn(10f, 19f)
             val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = palette.onSecondaryContainer
+                color = colors.dateText
                 this.textSize = textSize
                 typeface = displayTypeface
                 textAlign = Paint.Align.CENTER
@@ -712,7 +794,7 @@ internal object MotoClockRenderer {
             val pillCy = cy + dialRadius * (if (drawNumerals) 0.35f else 0.44f)
             val pillRect = RectF(cx - pillW / 2f, pillCy - pillH / 2f, cx + pillW / 2f, pillCy + pillH / 2f)
             val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = datePillBg
+                color = colors.datePillBg
                 style = Paint.Style.FILL
             }
             canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, pillBgPaint)
@@ -720,73 +802,99 @@ internal object MotoClockRenderer {
             canvas.drawText(pillLabel, cx, baseline, textPaint)
         }
 
-        // Sculpted Moto capsule hour hand (with subtle counterweight)
         val hourAngle = (hours * 30.0 - 90.0) * PI / 180.0
         val hourCos = cos(hourAngle).toFloat()
         val hourSin = sin(hourAngle).toFloat()
+        val minuteAngle = (minutes * 6.0 - 90.0) * PI / 180.0
+        val minCos = cos(minuteAngle).toFloat()
+        val minSin = sin(minuteAngle).toFloat()
+
+        val handCap = if (handsStyle == ClockAnalogHands.MODERN) Paint.Cap.BUTT else Paint.Cap.ROUND
+        val hourWidth = when (handsStyle) {
+            ClockAnalogHands.CAPSULE -> (dialRadius * 0.115f).coerceIn(6f, 20f)
+            ClockAnalogHands.NEEDLE -> (dialRadius * 0.048f).coerceIn(3f, 9f)
+            ClockAnalogHands.MODERN -> (dialRadius * 0.135f).coerceIn(7f, 22f)
+        }
+        val minWidth = when (handsStyle) {
+            ClockAnalogHands.CAPSULE -> (dialRadius * 0.088f).coerceIn(5f, 15f)
+            ClockAnalogHands.NEEDLE -> (dialRadius * 0.032f).coerceIn(2.5f, 6.5f)
+            ClockAnalogHands.MODERN -> (dialRadius * 0.098f).coerceIn(5.5f, 16f)
+        }
+
         val hourPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.onSurface
-            strokeWidth = (dialRadius * 0.115f).coerceIn(6f, 20f)
-            strokeCap = Paint.Cap.ROUND
+            color = colors.hourColor
+            strokeWidth = hourWidth
+            strokeCap = handCap
+            if (isMinimal) setShadowLayer(10f, 0f, 3f, withAlpha(Color.BLACK, 120))
         }
         canvas.drawLine(
             cx - dialRadius * 0.07f * hourCos,
             cy - dialRadius * 0.07f * hourSin,
-            cx + dialRadius * 0.44f * hourCos,
-            cy + dialRadius * 0.44f * hourSin,
+            cx + dialRadius * (if (handsStyle == ClockAnalogHands.NEEDLE) 0.50f else 0.44f) * hourCos,
+            cy + dialRadius * (if (handsStyle == ClockAnalogHands.NEEDLE) 0.50f else 0.44f) * hourSin,
             hourPaint,
         )
 
-        // Sculpted Moto capsule minute hand in primary accent + delicate inner hollow flute
-        val minuteAngle = (minutes * 6.0 - 90.0) * PI / 180.0
-        val minCos = cos(minuteAngle).toFloat()
-        val minSin = sin(minuteAngle).toFloat()
-        val minStroke = (dialRadius * 0.088f).coerceIn(5f, 15f)
         val minutePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.primary
-            strokeWidth = minStroke
-            strokeCap = Paint.Cap.ROUND
+            color = colors.minuteColor
+            strokeWidth = minWidth
+            strokeCap = handCap
+            if (isMinimal) setShadowLayer(10f, 0f, 3f, withAlpha(Color.BLACK, 120))
         }
+        val minLen = if (handsStyle == ClockAnalogHands.NEEDLE) 0.74f else 0.69f
         canvas.drawLine(
             cx - dialRadius * 0.08f * minCos,
             cy - dialRadius * 0.08f * minSin,
-            cx + dialRadius * 0.69f * minCos,
-            cy + dialRadius * 0.69f * minSin,
+            cx + dialRadius * minLen * minCos,
+            cy + dialRadius * minLen * minSin,
             minutePaint,
         )
-        val minuteFlutePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(dialBgColor, 155)
-            strokeWidth = (minStroke * 0.30f).coerceIn(1.5f, 4.5f)
-            strokeCap = Paint.Cap.ROUND
-        }
-        canvas.drawLine(
-            cx + dialRadius * 0.16f * minCos,
-            cy + dialRadius * 0.16f * minSin,
-            cx + dialRadius * 0.56f * minCos,
-            cy + dialRadius * 0.56f * minSin,
-            minuteFlutePaint,
-        )
 
-        // Signature Moto sweeping second hand with accent dot tip
+        if (handsStyle == ClockAnalogHands.CAPSULE) {
+            val fluteColor = if (Color.alpha(colors.innerSurface) > 60) colors.innerSurface else colors.outerTop
+            val minuteFlutePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = withAlpha(if (Color.alpha(fluteColor) > 40) fluteColor else Color.BLACK, 155)
+                strokeWidth = (minWidth * 0.30f).coerceIn(1.5f, 4.5f)
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(
+                cx + dialRadius * 0.16f * minCos,
+                cy + dialRadius * 0.16f * minSin,
+                cx + dialRadius * 0.56f * minCos,
+                cy + dialRadius * 0.56f * minSin,
+                minuteFlutePaint,
+            )
+        } else if (handsStyle == ClockAnalogHands.MODERN) {
+            val tipDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.secondaryAccent
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(
+                cx + dialRadius * 0.61f * minCos,
+                cy + dialRadius * 0.61f * minSin,
+                (minWidth * 0.30f).coerceIn(2f, 5f),
+                tipDot,
+            )
+        }
+
         if (showSeconds) {
             val secAngle = (seconds * 6.0 - 90.0) * PI / 180.0
             val secCos = cos(secAngle).toFloat()
             val secSin = sin(secAngle).toFloat()
             val secPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = palette.tertiary
+                color = if (isPoster) colors.hourColor else colors.secondaryAccent
                 strokeWidth = (dialRadius * 0.024f).coerceIn(2f, 4.5f)
                 strokeCap = Paint.Cap.ROUND
             }
-            val tipDist = dialRadius * 0.78f
             canvas.drawLine(
                 cx - dialRadius * 0.18f * secCos,
                 cy - dialRadius * 0.18f * secSin,
-                cx + tipDist * secCos,
-                cy + tipDist * secSin,
+                cx + dialRadius * 0.78f * secCos,
+                cy + dialRadius * 0.78f * secSin,
                 secPaint,
             )
             val secDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = palette.tertiary
+                color = if (isPoster) colors.hourColor else colors.secondaryAccent
                 style = Paint.Style.FILL
             }
             canvas.drawCircle(
@@ -797,13 +905,19 @@ internal object MotoClockRenderer {
             )
         }
 
-        // Two-layer bullseye center pivot cap
         val pivotOuter = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (showSeconds) palette.tertiary else palette.primary
+            color = if (showSeconds && !isPoster) colors.secondaryAccent else colors.accent
             style = Paint.Style.FILL
         }
+        val pivotHoleColor = if (Color.alpha(colors.innerSurface) > 80) {
+            colors.innerSurface
+        } else if (Color.alpha(colors.outerTop) > 80) {
+            colors.outerTop
+        } else {
+            Color.BLACK
+        }
         val pivotInner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = dialBgColor
+            color = withAlpha(pivotHoleColor, 235)
             style = Paint.Style.FILL
         }
         val outerR = (dialRadius * 0.072f).coerceIn(4.5f, 13f)

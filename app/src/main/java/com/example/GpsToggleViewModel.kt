@@ -8,12 +8,15 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
 import android.location.LocationManager
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -117,6 +120,22 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
         AppearancePreferences.setClockStyle(appContext, style)
     }
 
+    fun onClockFaceChanged(face: ClockFace) {
+        AppearancePreferences.setClockFace(appContext, face)
+    }
+
+    fun onClockColorThemeChanged(theme: ClockColorTheme) {
+        AppearancePreferences.setClockColorTheme(appContext, theme)
+    }
+
+    fun onClockAnalogHandsChanged(hands: ClockAnalogHands) {
+        AppearancePreferences.setClockAnalogHands(appContext, hands)
+    }
+
+    fun onClockTimeFormatChanged(format: ClockTimeFormat) {
+        AppearancePreferences.setClockTimeFormat(appContext, format)
+    }
+
     fun onClockDigitalLayoutChanged(layout: ClockDigitalLayout) {
         AppearancePreferences.setClockDigitalLayout(appContext, layout)
     }
@@ -125,12 +144,48 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
         AppearancePreferences.setClockShape(appContext, shape)
     }
 
+    fun onClockOpacityChanged(opacity: Float) {
+        AppearancePreferences.setClockOpacity(appContext, opacity)
+    }
+
     fun onClockShowDateChanged(showDate: Boolean) {
         AppearancePreferences.setClockShowDate(appContext, showDate)
     }
 
     fun onClockShowSecondsChanged(showSeconds: Boolean) {
         AppearancePreferences.setClockShowSeconds(appContext, showSeconds)
+    }
+
+    fun onClockShowNumeralsChanged(showNumerals: Boolean) {
+        AppearancePreferences.setClockShowNumerals(appContext, showNumerals)
+    }
+
+    fun onWallpaperPicked(uri: Uri) {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                WallpaperStorage.saveWallpaperFromUri(appContext, uri)
+            }
+            if (saved) {
+                AppearancePreferences.bumpWallpaperVersion(appContext, hasWallpaper = true)
+                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_wallpaper_updated))
+            } else {
+                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_wallpaper_failed))
+            }
+        }
+    }
+
+    fun onWallpaperRemoved() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                WallpaperStorage.deleteWallpaper(appContext)
+            }
+            AppearancePreferences.bumpWallpaperVersion(appContext, hasWallpaper = false)
+            _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_wallpaper_removed))
+        }
+    }
+
+    fun onWallpaperDimChanged(dim: Float) {
+        AppearancePreferences.setWallpaperDim(appContext, dim)
     }
 
     fun refreshStatus(notifyPermissionCheck: Boolean = false) {
