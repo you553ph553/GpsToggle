@@ -126,30 +126,27 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
-    fun `developer contact screen builds valid SignInTemplate with mailto QR code`() {
+    fun `clock preferences persist style, layout, shape, date, and seconds`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val email = app.getString(R.string.car_contact_email)
-        assertEquals("abboubi.youssef.de@gmail.com", email)
-        assertEquals(
-            "Contactez le développeur pour vos propositions",
-            app.getString(R.string.car_contact_instructions),
-        )
+        AppearancePreferences.setClockStyle(app, ClockStyle.ANALOG)
+        AppearancePreferences.setClockDigitalLayout(app, ClockDigitalLayout.HORIZONTAL)
+        AppearancePreferences.setClockShape(app, ClockShape.COOKIE)
+        AppearancePreferences.setClockShowDate(app, false)
+        AppearancePreferences.setClockShowSeconds(app, true)
 
-        val qrMethod = androidx.car.app.model.signin.QRCodeSignInMethod(
-            android.net.Uri.parse("mailto:$email")
-        )
-        val template = androidx.car.app.model.signin.SignInTemplate.Builder(qrMethod)
-            .setTitle(app.getString(R.string.car_contact_title))
-            .setHeaderAction(androidx.car.app.model.Action.BACK)
-            .setInstructions(app.getString(R.string.car_contact_instructions))
-            .setAdditionalText(email)
-            .build()
+        val saved = AppearancePreferences.getCurrentSettings(app)
+        assertEquals(ClockStyle.ANALOG, saved.clockStyle)
+        assertEquals(ClockDigitalLayout.HORIZONTAL, saved.clockDigitalLayout)
+        assertEquals(ClockShape.COOKIE, saved.clockShape)
+        assertFalse(saved.clockShowDate)
+        assertTrue(saved.clockShowSeconds)
 
-        val method = template.signInMethod as androidx.car.app.model.signin.QRCodeSignInMethod
-        assertEquals("mailto:abboubi.youssef.de@gmail.com", method.uri.toString())
-        assertEquals("Contact", template.title?.toString())
-        assertEquals(androidx.car.app.model.Action.TYPE_BACK, template.headerAction?.type)
-        assertEquals("abboubi.youssef.de@gmail.com", template.additionalText?.toString())
+        // Restore defaults
+        AppearancePreferences.setClockStyle(app, ClockStyle.DIGITAL)
+        AppearancePreferences.setClockDigitalLayout(app, ClockDigitalLayout.AUTO)
+        AppearancePreferences.setClockShape(app, ClockShape.SQUIRCLE)
+        AppearancePreferences.setClockShowDate(app, true)
+        AppearancePreferences.setClockShowSeconds(app, false)
     }
 
     @Test

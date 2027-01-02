@@ -74,6 +74,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ApkInstallLaunchResult
+import com.example.ClockDigitalLayout
+import com.example.ClockShape
+import com.example.ClockStyle
 import com.example.GpsToggleViewModel
 import com.example.GpsUiEvent
 import com.example.GpsUiState
@@ -362,6 +365,11 @@ fun GpsToggleScreen(
                                     uiState = uiState,
                                     onRefreshClick = { viewModel.refreshStatus(notifyPermissionCheck = true) },
                                     onZoomChange = viewModel::onTileZoomChanged,
+                                    onClockStyleChange = viewModel::onClockStyleChanged,
+                                    onClockLayoutChange = viewModel::onClockDigitalLayoutChanged,
+                                    onClockShapeChange = viewModel::onClockShapeChanged,
+                                    onClockShowDateChange = viewModel::onClockShowDateChanged,
+                                    onClockShowSecondsChange = viewModel::onClockShowSecondsChanged,
                                     onCopyCommand = copyCommand,
                                     onRecheckPermission = { viewModel.refreshStatus(notifyPermissionCheck = true) },
                                     onToggleCommandVisibility = viewModel::toggleCommandVisibilityWhenGranted,
@@ -448,6 +456,11 @@ private fun SettingsTabContent(
     uiState: GpsUiState,
     onRefreshClick: () -> Unit,
     onZoomChange: (Float) -> Unit,
+    onClockStyleChange: (ClockStyle) -> Unit,
+    onClockLayoutChange: (ClockDigitalLayout) -> Unit,
+    onClockShapeChange: (ClockShape) -> Unit,
+    onClockShowDateChange: (Boolean) -> Unit,
+    onClockShowSecondsChange: (Boolean) -> Unit,
     onCopyCommand: () -> Unit,
     onRecheckPermission: () -> Unit,
     onToggleCommandVisibility: () -> Unit,
@@ -470,6 +483,15 @@ private fun SettingsTabContent(
         TileZoomCard(
             appearance = uiState.appearance,
             onZoomChange = onZoomChange,
+        )
+
+        ClockOptionsCard(
+            appearance = uiState.appearance,
+            onClockStyleChange = onClockStyleChange,
+            onClockLayoutChange = onClockLayoutChange,
+            onClockShapeChange = onClockShapeChange,
+            onClockShowDateChange = onClockShowDateChange,
+            onClockShowSecondsChange = onClockShowSecondsChange,
         )
 
         PixelAdbCard(

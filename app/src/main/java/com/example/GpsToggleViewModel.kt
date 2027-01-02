@@ -113,6 +113,26 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
         AppearancePreferences.setTileZoom(appContext, zoom)
     }
 
+    fun onClockStyleChanged(style: ClockStyle) {
+        AppearancePreferences.setClockStyle(appContext, style)
+    }
+
+    fun onClockDigitalLayoutChanged(layout: ClockDigitalLayout) {
+        AppearancePreferences.setClockDigitalLayout(appContext, layout)
+    }
+
+    fun onClockShapeChanged(shape: ClockShape) {
+        AppearancePreferences.setClockShape(appContext, shape)
+    }
+
+    fun onClockShowDateChanged(showDate: Boolean) {
+        AppearancePreferences.setClockShowDate(appContext, showDate)
+    }
+
+    fun onClockShowSecondsChanged(showSeconds: Boolean) {
+        AppearancePreferences.setClockShowSeconds(appContext, showSeconds)
+    }
+
     fun refreshStatus(notifyPermissionCheck: Boolean = false) {
         val status = LocationController.readStatus(appContext)
         val connectivity = ConnectivityController.readStatus(appContext)

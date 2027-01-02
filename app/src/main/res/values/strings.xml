@@ -81,6 +81,23 @@
     <string name="appearance_zoom_value">%1$d %%</string>
     <string name="appearance_zoom_hint" formatted="false">Synchronisé en direct avec Android Auto (80 % à 150 %)</string>
 
+    <string name="section_clock">Horloge Android Auto</string>
+    <string name="clock_style_title">Style</string>
+    <string name="clock_style_digital">Numérique</string>
+    <string name="clock_style_analog">Analogique</string>
+    <string name="clock_layout_title">Disposition</string>
+    <string name="clock_layout_auto">Auto</string>
+    <string name="clock_layout_stacked">Empilée</string>
+    <string name="clock_layout_horizontal">Horizontale</string>
+    <string name="clock_shape_title">Forme</string>
+    <string name="clock_shape_squircle">Arrondie</string>
+    <string name="clock_shape_circle">Cercle</string>
+    <string name="clock_shape_pill">Pilule</string>
+    <string name="clock_shape_cookie">Cookie</string>
+    <string name="clock_shape_clover">Trèfle</string>
+    <string name="clock_option_date">Afficher la date</string>
+    <string name="clock_option_seconds">Afficher les secondes</string>
+
     <string name="menu_update_title">Mises à jour</string>
     <string name="menu_update_subtitle_default">Version %1$s · GitHub Releases</string>
     <string name="menu_update_subtitle_uptodate">Version %1$s · À jour</string>
@@ -120,9 +137,6 @@
     <string name="car_toast_bt_unavailable">Bluetooth indisponible</string>
     <string name="car_toast_wifi_unavailable">Wi-Fi indisponible</string>
     <string name="car_toast_data_unavailable">Données mobiles indisponibles</string>
-    <string name="car_contact_title">Contact</string>
-    <string name="car_contact_instructions">Contactez le développeur pour vos propositions</string>
-    <string name="car_contact_email">abboubi.youssef.de@gmail.com</string>
 
     <string name="snackbar_command_copied">Commande ADB copiée.</string>
     <string name="snackbar_gps_enabled">Localisation activée (mode 3).</string>

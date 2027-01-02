@@ -22,8 +22,12 @@ import android.text.TextPaint
 import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
@@ -279,7 +283,8 @@ class CarSurfaceRenderer(
     private fun scheduleNextClockTick() {
         mainHandler.removeCallbacks(clockTickRunnable)
         val now = System.currentTimeMillis()
-        val delayMs = (60_000L - (now % 60_000L)) + 50L
+        val intervalMs = if (currentAppearance.clockShowSeconds) 1_000L else 60_000L
+        val delayMs = (intervalMs - (now % intervalMs)) + 40L
         mainHandler.postDelayed(clockTickRunnable, delayMs)
     }
 
@@ -287,7 +292,11 @@ class CarSurfaceRenderer(
         observerJob?.cancel()
         observerJob = scope.launch {
             AppearancePreferences.settingsFlow(carContext).collectLatest { updated ->
+                val secondsChanged = updated.clockShowSeconds != currentAppearance.clockShowSeconds
                 currentAppearance = updated
+                if (secondsChanged) {
+                    scheduleNextClockTick()
+                }
                 drawSurface()
             }
         }
@@ -355,38 +364,36 @@ class CarSurfaceRenderer(
 
         val tiles = buildTileSpecs()
 
-        // Responsive 2x2 toggles + 1x1 clock composition scaled by user zoom (80% - 150%).
+        // Balanced 50/50 split: 4 toggles centered in one half, clock centered in the other half.
+        // The clock footprint matches the total size of the 4 toggles block.
         val zoom = currentAppearance.tileZoom.coerceIn(
             AppearancePreferences.MIN_ZOOM,
             AppearancePreferences.MAX_ZOOM,
         )
         val isWide = safeRect.width() >= safeRect.height()
-        val baseDiameter = min(safeRect.width() / 5.4f, safeRect.height() * 0.34f).coerceAtLeast(68f)
+        val slotW = if (isWide) safeRect.width() / 2f else safeRect.width()
+        val slotH = if (isWide) safeRect.height() else safeRect.height() / 2f
+        val maxGridW = slotW * 0.86f
+        val maxGridH = slotH * 0.84f
+
+        val baseDiameter = min(maxGridW / 2.45f, maxGridH / 2.65f).coerceAtLeast(64f)
         var diameter = baseDiameter * zoom
-        var colGap = (baseDiameter * 0.44f * zoom).coerceAtLeast(20f)
-        var rowGap = (baseDiameter * 0.22f * zoom).coerceAtLeast(14f)
-        var sectionGap = (baseDiameter * 0.56f * zoom).coerceAtLeast(24f)
-        var labelGap = (diameter * 0.14f).coerceAtLeast(9f)
-        var labelTextSize = (diameter * 0.17f).coerceAtLeast(13f)
+        var colGap = (baseDiameter * 0.36f * zoom).coerceAtLeast(18f)
+        var rowGap = (baseDiameter * 0.18f * zoom).coerceAtLeast(12f)
+        var labelGap = (diameter * 0.12f).coerceAtLeast(8f)
+        var labelTextSize = (diameter * 0.165f).coerceAtLeast(12f)
 
         val cellH = diameter + labelGap + labelTextSize * 1.22f
-        val gridW = diameter * 2f + colGap
-        val gridH = cellH * 2f + rowGap
-        val clockSize = diameter
-
-        val rawClusterW = if (isWide) gridW + sectionGap + clockSize else maxOf(gridW, clockSize)
-        val rawClusterH = if (isWide) maxOf(gridH, clockSize) else gridH + sectionGap + clockSize
-        val maxClusterW = safeRect.width() * 0.90f
-        val maxClusterH = safeRect.height() * 0.88f
+        val rawGridW = diameter * 2f + colGap
+        val rawGridH = cellH * 2f + rowGap
 
         val fitScale = min(
-            if (rawClusterW > maxClusterW) maxClusterW / rawClusterW else 1f,
-            if (rawClusterH > maxClusterH) maxClusterH / rawClusterH else 1f,
+            if (rawGridW > maxGridW) maxGridW / rawGridW else 1f,
+            if (rawGridH > maxGridH) maxGridH / rawGridH else 1f,
         )
         diameter *= fitScale
         colGap *= fitScale
         rowGap *= fitScale
-        sectionGap *= fitScale
         labelGap *= fitScale
         labelTextSize *= fitScale
 
@@ -394,16 +401,11 @@ class CarSurfaceRenderer(
         val fittedCellH = diameter + labelGap + labelTextSize * 1.22f
         val fittedGridW = diameter * 2f + colGap
         val fittedGridH = fittedCellH * 2f + rowGap
-        val fittedClockSize = diameter
 
-        val totalW = if (isWide) fittedGridW + sectionGap + fittedClockSize else maxOf(fittedGridW, fittedClockSize)
-        val totalH = if (isWide) maxOf(fittedGridH, fittedClockSize) else fittedGridH + sectionGap + fittedClockSize
-
-        val clusterLeft = safeRect.centerX() - totalW / 2f
-        val clusterTop = safeRect.centerY() - totalH / 2f
-
-        val gridStartX = if (isWide) clusterLeft else safeRect.centerX() - fittedGridW / 2f
-        val gridStartY = if (isWide) safeRect.centerY() - fittedGridH / 2f else clusterTop
+        val gridCenterX = if (isWide) safeRect.left + slotW / 2f else safeRect.centerX()
+        val gridCenterY = if (isWide) safeRect.centerY() else safeRect.top + slotH / 2f
+        val gridStartX = gridCenterX - fittedGridW / 2f
+        val gridStartY = gridCenterY - fittedGridH / 2f
 
         val newZones = mutableMapOf<CarTileId, CarHitZone>()
         tiles.forEachIndexed { index, spec ->
@@ -436,17 +438,30 @@ class CarSurfaceRenderer(
         }
         hitZones = newZones
 
-        // 1x1 Expressive clock companion tile beside (or below on portrait) the 2x2 toggles.
-        val clockRect = if (isWide) {
-            val clockLeft = gridStartX + fittedGridW + sectionGap
-            val clockTop = safeRect.centerY() - fittedClockSize / 2f
-            RectF(clockLeft, clockTop, clockLeft + fittedClockSize, clockTop + fittedClockSize)
+        val clockCenterX = if (isWide) safeRect.left + slotW + slotW / 2f else safeRect.centerX()
+        val clockCenterY = if (isWide) safeRect.centerY() else safeRect.top + slotH + slotH / 2f
+        val needsSquare = currentAppearance.clockStyle == ClockStyle.ANALOG ||
+            currentAppearance.clockShape == ClockShape.CIRCLE ||
+            currentAppearance.clockShape == ClockShape.COOKIE ||
+            currentAppearance.clockShape == ClockShape.CLOVER
+
+        val clockW: Float
+        val clockH: Float
+        if (needsSquare) {
+            val side = min(fittedGridW, fittedGridH)
+            clockW = side
+            clockH = side
         } else {
-            val clockLeft = safeRect.centerX() - fittedClockSize / 2f
-            val clockTop = gridStartY + fittedGridH + sectionGap
-            RectF(clockLeft, clockTop, clockLeft + fittedClockSize, clockTop + fittedClockSize)
+            clockW = fittedGridW
+            clockH = fittedGridH
         }
-        drawClockTile(canvas, clockRect, palette, forceStacked = true)
+        val clockRect = RectF(
+            clockCenterX - clockW / 2f,
+            clockCenterY - clockH / 2f,
+            clockCenterX + clockW / 2f,
+            clockCenterY + clockH / 2f,
+        )
+        drawClockTile(canvas, clockRect, palette, currentAppearance)
     }
 
     private fun drawSplitViewClock(
@@ -455,60 +470,138 @@ class CarSurfaceRenderer(
         palette: ExpressiveColors,
     ) {
         val pad = min(safeRect.width(), safeRect.height()) * 0.08f
-        val cardRect = RectF(
+        val availRect = RectF(
             safeRect.left + pad,
             safeRect.top + pad,
             safeRect.right - pad,
             safeRect.bottom - pad,
         )
-        if (cardRect.width() <= 0f || cardRect.height() <= 0f) return
-        val isWideCard = cardRect.width() > cardRect.height() * 1.15f
-        drawClockTile(canvas, cardRect, palette, forceStacked = !isWideCard)
+        if (availRect.width() <= 0f || availRect.height() <= 0f) return
+
+        val needsSquare = currentAppearance.clockStyle == ClockStyle.ANALOG ||
+            currentAppearance.clockShape == ClockShape.CIRCLE ||
+            currentAppearance.clockShape == ClockShape.COOKIE ||
+            currentAppearance.clockShape == ClockShape.CLOVER
+
+        val cardRect = if (needsSquare) {
+            val side = min(availRect.width(), availRect.height())
+            RectF(
+                availRect.centerX() - side / 2f,
+                availRect.centerY() - side / 2f,
+                availRect.centerX() + side / 2f,
+                availRect.centerY() + side / 2f,
+            )
+        } else {
+            availRect
+        }
+        drawClockTile(canvas, cardRect, palette, currentAppearance)
     }
 
     private fun drawClockTile(
         canvas: Canvas,
         rect: RectF,
         palette: ExpressiveColors,
-        forceStacked: Boolean,
+        settings: AppearanceSettings,
     ) {
         val now = Date()
         val is24h = DateFormat.is24HourFormat(carContext)
-        val hourPattern = if (is24h) "HH" else "hh"
-        val hourText = SimpleDateFormat(hourPattern, Locale.getDefault()).format(now)
+        val hourText = SimpleDateFormat(if (is24h) "HH" else "hh", Locale.getDefault()).format(now)
         val minuteText = SimpleDateFormat("mm", Locale.getDefault()).format(now)
-        val fullTimeText = "$hourText:$minuteText"
+        val secondText = SimpleDateFormat("ss", Locale.getDefault()).format(now)
         val dateText = SimpleDateFormat("EEE d MMM", Locale.getDefault())
             .format(now)
             .replace(".", "")
             .uppercase(Locale.getDefault())
 
         val minDim = min(rect.width(), rect.height())
-        val cornerRadius = (minDim * 0.28f).coerceAtLeast(24f)
-
         val isDark = carContext.isDarkMode
         val containerColor = if (isDark) palette.surfaceTileOff else palette.secondaryContainer
         val timeColor = palette.onSurface
         val accentColor = palette.primary
+        val secondColor = palette.warningAccent
         val dateColor = palette.onSurfaceVariant
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = containerColor
             style = Paint.Style.FILL
         }
-        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, bgPaint)
-
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(if (isDark) 52 else 30, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+            color = Color.argb(
+                if (isDark) 52 else 30,
+                Color.red(accentColor),
+                Color.green(accentColor),
+                Color.blue(accentColor),
+            )
             style = Paint.Style.STROKE
-            strokeWidth = (minDim * 0.018f).coerceIn(1.5f, 3.5f)
+            strokeWidth = (minDim * 0.014f).coerceIn(1.5f, 3.5f)
         }
-        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, strokePaint)
+
+        // Draw chosen clock shape silhouette
+        when (settings.clockShape) {
+            ClockShape.SQUIRCLE -> {
+                val r = (minDim * 0.24f).coerceAtLeast(24f)
+                canvas.drawRoundRect(rect, r, r, bgPaint)
+                canvas.drawRoundRect(rect, r, r, strokePaint)
+            }
+            ClockShape.PILL -> {
+                val r = minDim / 2f
+                canvas.drawRoundRect(rect, r, r, bgPaint)
+                canvas.drawRoundRect(rect, r, r, strokePaint)
+            }
+            ClockShape.CIRCLE -> {
+                val r = minDim / 2f
+                canvas.drawCircle(rect.centerX(), rect.centerY(), r, bgPaint)
+                canvas.drawCircle(rect.centerX(), rect.centerY(), r, strokePaint)
+            }
+            ClockShape.COOKIE -> {
+                val path = ExpressiveButtonShape.GPS_COOKIE_12.buildAndroidPath(
+                    rect.centerX(),
+                    rect.centerY(),
+                    minDim / 2f,
+                    1f,
+                )
+                canvas.drawPath(path, bgPaint)
+                canvas.drawPath(path, strokePaint)
+            }
+            ClockShape.CLOVER -> {
+                val path = ExpressiveButtonShape.WIFI_CLOVER_4.buildAndroidPath(
+                    rect.centerX(),
+                    rect.centerY(),
+                    minDim / 2f,
+                    1f,
+                )
+                canvas.drawPath(path, bgPaint)
+                canvas.drawPath(path, strokePaint)
+            }
+        }
+
+        if (settings.clockStyle == ClockStyle.ANALOG) {
+            drawAnalogClockFace(
+                canvas = canvas,
+                rect = rect,
+                now = now,
+                dateText = dateText,
+                showDate = settings.clockShowDate,
+                showSeconds = settings.clockShowSeconds,
+                handColor = timeColor,
+                minuteColor = accentColor,
+                secondColor = secondColor,
+                dateColor = dateColor,
+            )
+            return
+        }
+
+        val useStacked = when (settings.clockDigitalLayout) {
+            ClockDigitalLayout.STACKED -> true
+            ClockDigitalLayout.HORIZONTAL -> false
+            ClockDigitalLayout.AUTO -> rect.width() <= rect.height() * 1.18f
+        }
 
         val cx = rect.centerX()
-        if (forceStacked) {
-            var digitSize = min(rect.height() * 0.34f, rect.width() * 0.48f)
-            val dateSize = (minDim * 0.105f).coerceIn(12f, 22f)
+        if (useStacked) {
+            var digitSize = min(rect.height() * 0.36f, rect.width() * 0.50f)
+            val dateSize = (minDim * 0.088f).coerceIn(13f, 26f)
+            val secSize = (minDim * 0.095f).coerceIn(13f, 26f)
 
             val hourPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = timeColor
@@ -524,7 +617,7 @@ class CarSurfaceRenderer(
                 textAlign = Paint.Align.CENTER
                 letterSpacing = -0.02f
             }
-            val maxTextWidth = rect.width() * 0.78f
+            val maxTextWidth = rect.width() * 0.72f
             val measuredMax = maxOf(hourPaint.measureText(hourText), minutePaint.measureText(minuteText))
             if (measuredMax > maxTextWidth && measuredMax > 0f) {
                 digitSize *= maxTextWidth / measuredMax
@@ -532,6 +625,12 @@ class CarSurfaceRenderer(
                 minutePaint.textSize = digitSize
             }
 
+            val secPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = secondColor
+                textSize = secSize
+                typeface = displayTypeface
+                textAlign = Paint.Align.CENTER
+            }
             val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = dateColor
                 textSize = dateSize
@@ -540,21 +639,35 @@ class CarSurfaceRenderer(
                 letterSpacing = 0.05f
             }
 
-            val lineHeight = digitSize * 0.86f
-            val dateGap = rect.height() * 0.06f
-            val blockHeight = lineHeight * 2f + dateGap + dateSize * 0.9f
+            val lineHeight = digitSize * 0.85f
+            val extraGap = if (settings.clockShowSeconds || settings.clockShowDate) rect.height() * 0.05f else 0f
+            val secBlock = if (settings.clockShowSeconds) secSize * 0.95f else 0f
+            val dateBlock = if (settings.clockShowDate) dateSize * 0.95f + (if (settings.clockShowSeconds) rect.height() * 0.025f else 0f) else 0f
+            val blockHeight = lineHeight * 2f + extraGap + secBlock + dateBlock
             val topY = rect.centerY() - blockHeight / 2f
 
-            val hourBaseline = topY - hourPaint.ascent() * 0.82f
+            val hourBaseline = topY - hourPaint.ascent() * 0.80f
             val minuteBaseline = hourBaseline + lineHeight
-            val dateBaseline = minuteBaseline + dateGap + dateSize * 0.88f
-
             canvas.drawText(hourText, cx, hourBaseline, hourPaint)
             canvas.drawText(minuteText, cx, minuteBaseline, minutePaint)
-            canvas.drawText(dateText, cx, dateBaseline, datePaint)
+
+            var nextY = minuteBaseline + extraGap
+            if (settings.clockShowSeconds) {
+                nextY += secSize * 0.85f
+                canvas.drawText(secondText, cx, nextY, secPaint)
+            }
+            if (settings.clockShowDate) {
+                nextY += dateSize * 0.88f + if (settings.clockShowSeconds) rect.height() * 0.025f else 0f
+                canvas.drawText(dateText, cx, nextY, datePaint)
+            }
         } else {
-            var timeSize = min(rect.height() * 0.44f, rect.width() * 0.28f)
-            val dateSize = (minDim * 0.115f).coerceIn(13f, 24f)
+            val fullTimeText = if (settings.clockShowSeconds) {
+                "$hourText:$minuteText:$secondText"
+            } else {
+                "$hourText:$minuteText"
+            }
+            var timeSize = min(rect.height() * 0.42f, rect.width() * 0.28f)
+            val dateSize = (minDim * 0.092f).coerceIn(13f, 26f)
 
             val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = timeColor
@@ -563,7 +676,7 @@ class CarSurfaceRenderer(
                 textAlign = Paint.Align.CENTER
                 letterSpacing = -0.02f
             }
-            val maxTimeW = rect.width() * 0.82f
+            val maxTimeW = rect.width() * 0.78f
             val measuredW = timePaint.measureText(fullTimeText)
             if (measuredW > maxTimeW && measuredW > 0f) {
                 timeSize *= maxTimeW / measuredW
@@ -578,15 +691,131 @@ class CarSurfaceRenderer(
                 letterSpacing = 0.06f
             }
 
-            val dateGap = rect.height() * 0.06f
-            val totalH = timeSize * 0.82f + dateGap + dateSize * 0.88f
+            val dateGap = if (settings.clockShowDate) rect.height() * 0.06f else 0f
+            val totalH = timeSize * 0.78f + dateGap + if (settings.clockShowDate) dateSize * 0.88f else 0f
             val topY = rect.centerY() - totalH / 2f
-            val timeBaseline = topY + timeSize * 0.78f
-            val dateBaseline = timeBaseline + dateGap + dateSize * 0.88f
-
+            val timeBaseline = topY + timeSize * 0.76f
             canvas.drawText(fullTimeText, cx, timeBaseline, timePaint)
-            canvas.drawText(dateText, cx, dateBaseline, datePaint)
+
+            if (settings.clockShowDate) {
+                val dateBaseline = timeBaseline + dateGap + dateSize * 0.88f
+                canvas.drawText(dateText, cx, dateBaseline, datePaint)
+            }
         }
+    }
+
+    private fun drawAnalogClockFace(
+        canvas: Canvas,
+        rect: RectF,
+        now: Date,
+        dateText: String,
+        showDate: Boolean,
+        showSeconds: Boolean,
+        handColor: Int,
+        minuteColor: Int,
+        secondColor: Int,
+        dateColor: Int,
+    ) {
+        val cal = Calendar.getInstance().apply { time = now }
+        val seconds = cal.get(Calendar.SECOND)
+        val minutes = cal.get(Calendar.MINUTE) + seconds / 60f
+        val hours = (cal.get(Calendar.HOUR) % 12) + minutes / 60f
+
+        val cx = rect.centerX()
+        val cy = rect.centerY()
+        val dialRadius = min(rect.width(), rect.height()) * 0.39f
+
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(42, Color.red(handColor), Color.green(handColor), Color.blue(handColor))
+            style = Paint.Style.STROKE
+            strokeWidth = (dialRadius * 0.032f).coerceIn(2f, 5f)
+        }
+        canvas.drawCircle(cx, cy, dialRadius, ringPaint)
+
+        for (i in 0 until 12) {
+            val angle = (i * 30.0 - 90.0) * PI / 180.0
+            val isMajor = i % 3 == 0
+            val inner = dialRadius * if (isMajor) 0.76f else 0.85f
+            val outer = dialRadius * 0.94f
+            val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (isMajor) {
+                    Color.argb(220, Color.red(handColor), Color.green(handColor), Color.blue(handColor))
+                } else {
+                    Color.argb(95, Color.red(handColor), Color.green(handColor), Color.blue(handColor))
+                }
+                strokeWidth = (dialRadius * if (isMajor) 0.055f else 0.028f).coerceIn(2f, 9f)
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(
+                cx + inner * cos(angle).toFloat(),
+                cy + inner * sin(angle).toFloat(),
+                cx + outer * cos(angle).toFloat(),
+                cy + outer * sin(angle).toFloat(),
+                tickPaint,
+            )
+        }
+
+        if (showDate) {
+            val dateSize = (dialRadius * 0.21f).coerceIn(13f, 26f)
+            val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = dateColor
+                textSize = dateSize
+                typeface = displayTypeface
+                textAlign = Paint.Align.CENTER
+                letterSpacing = 0.04f
+            }
+            canvas.drawText(dateText, cx, cy + dialRadius * 0.50f, datePaint)
+        }
+
+        val hourAngle = (hours * 30.0 - 90.0) * PI / 180.0
+        val hourPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = handColor
+            strokeWidth = (dialRadius * 0.088f).coerceIn(5f, 15f)
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawLine(
+            cx,
+            cy,
+            cx + dialRadius * 0.48f * cos(hourAngle).toFloat(),
+            cy + dialRadius * 0.48f * sin(hourAngle).toFloat(),
+            hourPaint,
+        )
+
+        val minuteAngle = (minutes * 6.0 - 90.0) * PI / 180.0
+        val minutePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = minuteColor
+            strokeWidth = (dialRadius * 0.062f).coerceIn(4f, 11f)
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawLine(
+            cx,
+            cy,
+            cx + dialRadius * 0.70f * cos(minuteAngle).toFloat(),
+            cy + dialRadius * 0.70f * sin(minuteAngle).toFloat(),
+            minutePaint,
+        )
+
+        if (showSeconds) {
+            val secAngle = (seconds * 6.0 - 90.0) * PI / 180.0
+            val secPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = secondColor
+                strokeWidth = (dialRadius * 0.028f).coerceIn(2f, 5f)
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(
+                cx - dialRadius * 0.14f * cos(secAngle).toFloat(),
+                cy - dialRadius * 0.14f * sin(secAngle).toFloat(),
+                cx + dialRadius * 0.78f * cos(secAngle).toFloat(),
+                cy + dialRadius * 0.78f * sin(secAngle).toFloat(),
+                secPaint,
+            )
+        }
+
+        val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (showSeconds) secondColor else minuteColor
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx, cy, (dialRadius * 0.07f).coerceIn(4f, 12f), capPaint)
     }
 
     private fun buildTileSpecs(): List<CarTileSpec> {
