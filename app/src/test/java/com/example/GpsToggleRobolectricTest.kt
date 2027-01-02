@@ -288,6 +288,41 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
+    fun `android auto layout selects clock only in split view and 2x2 plus clock in full screen`() {
+        // Full-screen Android Auto displays (accounting for slim system rail/bar)
+        assertEquals(
+            CarLayoutMode.FULL_TOGGLES_AND_CLOCK,
+            resolveCarLayoutMode(1280, 720, android.graphics.Rect(100, 48, 1280, 672)),
+        )
+        assertEquals(
+            CarLayoutMode.FULL_TOGGLES_AND_CLOCK,
+            resolveCarLayoutMode(1920, 720, android.graphics.Rect(110, 48, 1920, 672)),
+        )
+        assertEquals(
+            CarLayoutMode.FULL_TOGGLES_AND_CLOCK,
+            resolveCarLayoutMode(800, 480, android.graphics.Rect(80, 64, 800, 416)),
+        )
+
+        // Coolwalk split view cards
+        assertEquals(
+            CarLayoutMode.SPLIT_CLOCK_ONLY,
+            resolveCarLayoutMode(1280, 720, android.graphics.Rect(860, 48, 1280, 672)),
+        )
+        assertEquals(
+            CarLayoutMode.SPLIT_CLOCK_ONLY,
+            resolveCarLayoutMode(1280, 720, android.graphics.Rect(860, 48, 1280, 348)),
+        )
+        assertEquals(
+            CarLayoutMode.SPLIT_CLOCK_ONLY,
+            resolveCarLayoutMode(1280, 720, android.graphics.Rect(100, 48, 860, 672)),
+        )
+        assertEquals(
+            CarLayoutMode.SPLIT_CLOCK_ONLY,
+            resolveCarLayoutMode(420, 620, android.graphics.Rect(0, 0, 420, 620)),
+        )
+    }
+
+    @Test
     fun `in-app updater declares install permission, file provider, and validates apk urls`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val pm = app.packageManager
