@@ -17,6 +17,10 @@ data class ExpressiveColors(
     val primaryContainer: Int,
     val onPrimaryContainer: Int,
     val secondaryContainer: Int,
+    val onSecondaryContainer: Int,
+    val tertiary: Int,
+    val tertiaryContainer: Int,
+    val onTertiaryContainer: Int,
     val warningContainer: Int,
     val warningAccent: Int,
     val onWarningContainer: Int,
@@ -24,7 +28,7 @@ data class ExpressiveColors(
 
 /**
  * Resolves Material You dynamic colors from the phone's active theme on Android 12+
- * with harmonious Pixel sage-teal fallbacks on API 26-30.
+ * with harmonious Pixel blue fallbacks on API 26-30.
  */
 object ExpressivePalette {
 
@@ -49,6 +53,10 @@ object ExpressivePalette {
                         primaryContainer = primaryContainer,
                         onPrimaryContainer = ContextCompat.getColor(context, android.R.color.system_accent1_100),
                         secondaryContainer = ContextCompat.getColor(context, android.R.color.system_accent2_700),
+                        onSecondaryContainer = ContextCompat.getColor(context, android.R.color.system_accent2_100),
+                        tertiary = ContextCompat.getColor(context, android.R.color.system_accent3_200),
+                        tertiaryContainer = ContextCompat.getColor(context, android.R.color.system_accent3_700),
+                        onTertiaryContainer = ContextCompat.getColor(context, android.R.color.system_accent3_100),
                         warningContainer = warningContainer,
                         warningAccent = warningAccent,
                         onWarningContainer = onWarningContainer,
@@ -67,6 +75,10 @@ object ExpressivePalette {
                         primaryContainer = primaryContainer,
                         onPrimaryContainer = ContextCompat.getColor(context, android.R.color.system_accent1_900),
                         secondaryContainer = ContextCompat.getColor(context, android.R.color.system_accent2_100),
+                        onSecondaryContainer = ContextCompat.getColor(context, android.R.color.system_accent2_900),
+                        tertiary = ContextCompat.getColor(context, android.R.color.system_accent3_600),
+                        tertiaryContainer = ContextCompat.getColor(context, android.R.color.system_accent3_100),
+                        onTertiaryContainer = ContextCompat.getColor(context, android.R.color.system_accent3_900),
                         warningContainer = warningContainer,
                         warningAccent = warningAccent,
                         onWarningContainer = onWarningContainer,
@@ -100,6 +112,10 @@ object ExpressivePalette {
                 primaryContainer = primaryContainer,
                 onPrimaryContainer = 0xFFD3E3FD.toInt(),
                 secondaryContainer = 0xFF282B30.toInt(),
+                onSecondaryContainer = 0xFFD3E3FD.toInt(),
+                tertiary = 0xFF9AC5FF.toInt(),
+                tertiaryContainer = 0xFF24436E.toInt(),
+                onTertiaryContainer = 0xFFD9E9FF.toInt(),
                 warningContainer = warningContainer,
                 warningAccent = warningAccent,
                 onWarningContainer = onWarningContainer,
@@ -118,6 +134,10 @@ object ExpressivePalette {
                 primaryContainer = primaryContainer,
                 onPrimaryContainer = 0xFF041E49.toInt(),
                 secondaryContainer = 0xFFD3E3FD.toInt(),
+                onSecondaryContainer = 0xFF082E6F.toInt(),
+                tertiary = 0xFF3E5F90.toInt(),
+                tertiaryContainer = 0xFFDCE8FC.toInt(),
+                onTertiaryContainer = 0xFF102A52.toInt(),
                 warningContainer = warningContainer,
                 warningAccent = warningAccent,
                 onWarningContainer = onWarningContainer,

@@ -237,32 +237,72 @@ private fun ClockLivePreview(appearance: AppearanceSettings) {
         }
     }
 
-    val shape = remember(appearance.clockShape) {
+    val colorScheme = MaterialTheme.colorScheme
+    val outerShape = remember(appearance.clockShape) {
         when (appearance.clockShape) {
-            ClockShape.SQUIRCLE -> RoundedCornerShape(32.dp)
+            ClockShape.SQUIRCLE -> RoundedCornerShape(36.dp)
             ClockShape.CIRCLE -> CircleShape
             ClockShape.PILL -> RoundedCornerShape(50)
             ClockShape.COOKIE -> MorphingExpressiveShape(ExpressiveButtonShape.GPS_COOKIE_12, 1f)
             ClockShape.CLOVER -> MorphingExpressiveShape(ExpressiveButtonShape.WIFI_CLOVER_4, 1f)
         }
     }
-
-    val containerColor = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
+    val innerShape = remember(appearance.clockShape) {
+        when (appearance.clockShape) {
+            ClockShape.SQUIRCLE -> RoundedCornerShape(28.dp)
+            ClockShape.PILL -> RoundedCornerShape(50)
+            ClockShape.CIRCLE, ClockShape.COOKIE, ClockShape.CLOVER -> CircleShape
+        }
     }
-    val timeColor = MaterialTheme.colorScheme.onSurface
-    val accentColor = MaterialTheme.colorScheme.primary
-    val secondColor = MaterialTheme.colorScheme.tertiary
-    val dateColor = MaterialTheme.colorScheme.onSurfaceVariant
 
+    val outerTopColor = if (isDark) {
+        androidx.compose.ui.graphics.lerp(colorScheme.surfaceContainerHigh, colorScheme.secondaryContainer, 0.45f)
+    } else {
+        androidx.compose.ui.graphics.lerp(colorScheme.secondaryContainer, Color.White, 0.28f)
+    }
+    val outerBottomColor = if (isDark) {
+        androidx.compose.ui.graphics.lerp(colorScheme.surfaceContainerHigh, colorScheme.primaryContainer, 0.25f)
+    } else {
+        androidx.compose.ui.graphics.lerp(colorScheme.secondaryContainer, colorScheme.primaryContainer, 0.36f)
+    }
+    val innerBezelColor = if (isDark) {
+        androidx.compose.ui.graphics.lerp(colorScheme.background, colorScheme.surfaceContainerHigh, 0.58f).copy(alpha = 0.62f)
+    } else {
+        androidx.compose.ui.graphics.lerp(Color.White, colorScheme.secondaryContainer, 0.26f).copy(alpha = 0.58f)
+    }
+    val dialSolidColor = if (isDark) {
+        androidx.compose.ui.graphics.lerp(colorScheme.background, colorScheme.surfaceContainerHigh, 0.58f)
+    } else {
+        androidx.compose.ui.graphics.lerp(Color.White, colorScheme.secondaryContainer, 0.26f)
+    }
+    val datePillBg = if (isDark) {
+        colorScheme.background.copy(alpha = 0.68f)
+    } else {
+        Color.White.copy(alpha = 0.78f)
+    }
+    val outerRimColor = if (isDark) {
+        colorScheme.primary.copy(alpha = 0.28f)
+    } else {
+        colorScheme.outlineVariant.copy(alpha = 0.45f)
+    }
+    val innerRimColor = colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.12f)
+
+    val previewH = 148.dp
     val previewW = if (appearance.clockShape == ClockShape.PILL ||
         (appearance.clockStyle == ClockStyle.DIGITAL && appearance.clockDigitalLayout == ClockDigitalLayout.HORIZONTAL)
     ) {
-        212.dp
+        236.dp
     } else {
-        132.dp
+        148.dp
+    }
+
+    val isScalloped = appearance.clockShape == ClockShape.COOKIE || appearance.clockShape == ClockShape.CLOVER
+    val innerPad = when {
+        appearance.clockStyle == ClockStyle.ANALOG && isScalloped -> 16.dp
+        appearance.clockStyle == ClockStyle.ANALOG -> 10.dp
+        appearance.clockShape == ClockShape.COOKIE -> 13.dp
+        appearance.clockShape == ClockShape.CLOVER -> 16.dp
+        else -> 8.dp
     }
 
     val date = remember(nowMillis) { Date(nowMillis) }
@@ -276,117 +316,204 @@ private fun ClockLivePreview(appearance: AppearanceSettings) {
     val secondText = remember(nowMillis) {
         SimpleDateFormat("ss", Locale.getDefault()).format(date)
     }
-    val dateText = remember(nowMillis) {
-        SimpleDateFormat("EEE d MMM", Locale.getDefault())
-            .format(date)
-            .replace(".", "")
-            .uppercase(Locale.getDefault())
-    }
+    val dateParts = remember(nowMillis) { com.example.formatMotoDateParts(date) }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(164.dp)
+            .height(184.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.background)
+            .background(colorScheme.background)
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                color = colorScheme.outlineVariant.copy(alpha = 0.42f),
                 shape = RoundedCornerShape(22.dp),
             ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(width = previewW, height = 132.dp)
-                .clip(shape)
-                .background(containerColor),
+                .size(width = previewW, height = previewH)
+                .clip(outerShape)
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        colors = listOf(outerTopColor, outerBottomColor),
+                    ),
+                )
+                .border(width = 1.dp, color = outerRimColor, shape = outerShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (appearance.clockStyle == ClockStyle.ANALOG) {
-                AnalogClockPreview(
-                    nowMillis = nowMillis,
-                    showDate = appearance.clockShowDate,
-                    showSeconds = appearance.clockShowSeconds,
-                    dateText = dateText,
-                    handColor = timeColor,
-                    minuteColor = accentColor,
-                    secondColor = secondColor,
-                    dateColor = dateColor,
-                )
-            } else {
-                val useHorizontal = appearance.clockDigitalLayout == ClockDigitalLayout.HORIZONTAL ||
-                    (appearance.clockDigitalLayout == ClockDigitalLayout.AUTO && previewW > 160.dp)
-                if (useHorizontal) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        val line = if (appearance.clockShowSeconds) {
-                            "$hourText:$minuteText:$secondText"
-                        } else {
-                            "$hourText:$minuteText"
-                        }
-                        Text(
-                            text = line,
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = if (appearance.clockShowSeconds) 34.sp else 42.sp,
-                            ),
-                            color = timeColor,
-                            maxLines = 1,
-                        )
-                        if (appearance.clockShowDate) {
-                            Text(
-                                text = dateText,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.8.sp,
-                                ),
-                                color = dateColor,
-                                maxLines = 1,
-                            )
-                        }
-                    }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPad)
+                    .clip(innerShape)
+                    .background(innerBezelColor)
+                    .border(width = 0.8.dp, color = innerRimColor, shape = innerShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (appearance.clockStyle == ClockStyle.ANALOG) {
+                    AnalogClockPreview(
+                        nowMillis = nowMillis,
+                        showDate = appearance.clockShowDate,
+                        showSeconds = appearance.clockShowSeconds,
+                        dateLabel = "${dateParts.weekday} ${dateParts.dayNumber}",
+                        handColor = colorScheme.onSurface,
+                        minuteColor = colorScheme.primary,
+                        secondColor = colorScheme.tertiary,
+                        numeralColor = colorScheme.onSurfaceVariant,
+                        trackColor = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.25f else 0.32f),
+                        dialBgColor = dialSolidColor,
+                        datePillBg = datePillBg,
+                        dateTextColor = colorScheme.onSecondaryContainer,
+                    )
                 } else {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy((-4).dp),
-                    ) {
-                        Text(
-                            text = hourText,
-                            style = MaterialTheme.typography.displaySmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                lineHeight = 36.sp,
-                            ),
-                            color = timeColor,
-                        )
-                        Text(
-                            text = minuteText,
-                            style = MaterialTheme.typography.displaySmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                lineHeight = 36.sp,
-                            ),
-                            color = accentColor,
-                        )
-                        if (appearance.clockShowSeconds) {
-                            Text(
-                                text = secondText,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = secondColor,
-                            )
+                    val useHorizontal = appearance.clockDigitalLayout == ClockDigitalLayout.HORIZONTAL ||
+                        (appearance.clockDigitalLayout == ClockDigitalLayout.AUTO && previewW > 180.dp)
+                    if (useHorizontal) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = hourText,
+                                    style = MaterialTheme.typography.displayMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = if (appearance.clockShowSeconds) 38.sp else 44.sp,
+                                        letterSpacing = (-1.6).sp,
+                                        lineHeight = 40.sp,
+                                    ),
+                                    color = colorScheme.onSurface,
+                                    maxLines = 1,
+                                )
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.5.dp)
+                                            .clip(CircleShape)
+                                            .background(colorScheme.primary),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.5.dp)
+                                            .clip(CircleShape)
+                                            .background(colorScheme.primary),
+                                    )
+                                }
+                                Text(
+                                    text = minuteText,
+                                    style = MaterialTheme.typography.displayMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = if (appearance.clockShowSeconds) 38.sp else 44.sp,
+                                        letterSpacing = (-1.6).sp,
+                                        lineHeight = 40.sp,
+                                    ),
+                                    color = colorScheme.primary,
+                                    maxLines = 1,
+                                )
+                                if (appearance.clockShowSeconds) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(start = 2.dp)
+                                            .clip(CircleShape)
+                                            .background(colorScheme.tertiaryContainer)
+                                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = secondText,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.sp,
+                                            ),
+                                            color = colorScheme.onTertiaryContainer,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                            if (appearance.clockShowDate) {
+                                MotoDatePill(
+                                    weekday = dateParts.weekday,
+                                    dayMonth = dateParts.dayMonth,
+                                    pillBg = datePillBg,
+                                    dayColor = colorScheme.onSurfaceVariant,
+                                    dateColor = colorScheme.onSurface,
+                                    dotColor = colorScheme.primary,
+                                )
+                            }
                         }
-                        if (appearance.clockShowDate) {
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy((-8).dp),
+                        ) {
                             Text(
-                                text = dateText,
-                                style = MaterialTheme.typography.labelSmall.copy(
+                                text = hourText,
+                                style = MaterialTheme.typography.displayMedium.copy(
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
-                                    letterSpacing = 0.6.sp,
+                                    fontSize = if (appearance.clockShowDate || appearance.clockShowSeconds) 38.sp else 44.sp,
+                                    letterSpacing = (-1.5).sp,
+                                    lineHeight = 38.sp,
                                 ),
-                                color = dateColor,
-                                modifier = Modifier.padding(top = 4.dp),
-                                maxLines = 1,
+                                color = colorScheme.onSurface,
                             )
+                            Text(
+                                text = minuteText,
+                                style = MaterialTheme.typography.displayMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = if (appearance.clockShowDate || appearance.clockShowSeconds) 38.sp else 44.sp,
+                                    letterSpacing = (-1.5).sp,
+                                    lineHeight = 38.sp,
+                                ),
+                                color = colorScheme.primary,
+                            )
+                            if (appearance.clockShowDate || appearance.clockShowSeconds) {
+                                Row(
+                                    modifier = Modifier.padding(top = 12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (appearance.clockShowDate) {
+                                        MotoDatePill(
+                                            weekday = dateParts.weekday,
+                                            dayMonth = dateParts.dayMonth,
+                                            pillBg = datePillBg,
+                                            dayColor = colorScheme.onSurfaceVariant,
+                                            dateColor = colorScheme.onSurface,
+                                            dotColor = colorScheme.primary,
+                                            compact = true,
+                                        )
+                                    }
+                                    if (appearance.clockShowSeconds) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(colorScheme.tertiaryContainer)
+                                                .padding(horizontal = 6.dp, vertical = 2.5.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = secondText,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 8.5.sp,
+                                                ),
+                                                color = colorScheme.onTertiaryContainer,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -396,15 +523,67 @@ private fun ClockLivePreview(appearance: AppearanceSettings) {
 }
 
 @Composable
+private fun MotoDatePill(
+    weekday: String,
+    dayMonth: String,
+    pillBg: Color,
+    dayColor: Color,
+    dateColor: Color,
+    dotColor: Color,
+    compact: Boolean = false,
+) {
+    val fontSize = if (compact) 8.sp else 10.sp
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(pillBg)
+            .padding(horizontal = if (compact) 6.dp else 10.dp, vertical = if (compact) 2.5.dp else 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.5.dp),
+    ) {
+        Text(
+            text = weekday,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = fontSize,
+                letterSpacing = 0.5.sp,
+            ),
+            color = dayColor,
+            maxLines = 1,
+        )
+        Box(
+            modifier = Modifier
+                .size(if (compact) 3.dp else 3.5.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
+        Text(
+            text = dayMonth,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = fontSize,
+                letterSpacing = 0.4.sp,
+            ),
+            color = dateColor,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun AnalogClockPreview(
     nowMillis: Long,
     showDate: Boolean,
     showSeconds: Boolean,
-    dateText: String,
+    dateLabel: String,
     handColor: Color,
     minuteColor: Color,
     secondColor: Color,
-    dateColor: Color,
+    numeralColor: Color,
+    trackColor: Color,
+    dialBgColor: Color,
+    datePillBg: Color,
+    dateTextColor: Color,
 ) {
     val cal = remember(nowMillis) { Calendar.getInstance().apply { timeInMillis = nowMillis } }
     val seconds = cal.get(Calendar.SECOND)
@@ -412,92 +591,150 @@ private fun AnalogClockPreview(
     val hours = (cal.get(Calendar.HOUR) % 12) + minutes / 60f
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
             val radius = min(size.width, size.height) / 2f
             val center = Offset(size.width / 2f, size.height / 2f)
 
             drawCircle(
-                color = handColor.copy(alpha = 0.16f),
-                radius = radius,
+                color = trackColor,
+                radius = radius * 0.88f,
                 center = center,
-                style = Stroke(width = 1.5.dp.toPx()),
+                style = Stroke(width = 1.dp.toPx()),
             )
 
             for (i in 0 until 12) {
                 val angle = (i * 30.0 - 90.0) * PI / 180.0
-                val isMajor = i % 3 == 0
-                val inner = radius * if (isMajor) 0.78f else 0.86f
-                val outer = radius * 0.94f
-                drawLine(
-                    color = if (isMajor) handColor.copy(alpha = 0.85f) else handColor.copy(alpha = 0.35f),
-                    start = Offset(center.x + inner * cos(angle).toFloat(), center.y + inner * sin(angle).toFloat()),
-                    end = Offset(center.x + outer * cos(angle).toFloat(), center.y + outer * sin(angle).toFloat()),
-                    strokeWidth = if (isMajor) 2.5.dp.toPx() else 1.4.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
+                val cosA = cos(angle).toFloat()
+                val sinA = sin(angle).toFloat()
+                if (i % 3 == 0) {
+                    val isTwelve = i == 0
+                    val inner = radius * if (isTwelve) 0.78f else 0.82f
+                    val outer = radius * 0.92f
+                    drawLine(
+                        color = if (isTwelve) minuteColor else handColor,
+                        start = Offset(center.x + inner * cosA, center.y + inner * sinA),
+                        end = Offset(center.x + outer * cosA, center.y + outer * sinA),
+                        strokeWidth = if (isTwelve) 3.4.dp.toPx() else 2.6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                } else {
+                    val rPos = radius * 0.88f
+                    drawCircle(
+                        color = numeralColor.copy(alpha = 0.48f),
+                        radius = 1.4.dp.toPx(),
+                        center = Offset(center.x + rPos * cosA, center.y + rPos * sinA),
+                    )
+                }
             }
 
+            // Sculpted capsule hour hand
             val hourAngle = (hours * 30.0 - 90.0) * PI / 180.0
+            val hourCos = cos(hourAngle).toFloat()
+            val hourSin = sin(hourAngle).toFloat()
             drawLine(
                 color = handColor,
-                start = center,
-                end = Offset(
-                    center.x + radius * 0.48f * cos(hourAngle).toFloat(),
-                    center.y + radius * 0.48f * sin(hourAngle).toFloat(),
-                ),
-                strokeWidth = 4.dp.toPx(),
+                start = Offset(center.x - radius * 0.07f * hourCos, center.y - radius * 0.07f * hourSin),
+                end = Offset(center.x + radius * 0.44f * hourCos, center.y + radius * 0.44f * hourSin),
+                strokeWidth = 5.6.dp.toPx(),
                 cap = StrokeCap.Round,
             )
 
+            // Sculpted capsule minute hand with hollow inner flute
             val minuteAngle = (minutes * 6.0 - 90.0) * PI / 180.0
+            val minCos = cos(minuteAngle).toFloat()
+            val minSin = sin(minuteAngle).toFloat()
             drawLine(
                 color = minuteColor,
-                start = center,
-                end = Offset(
-                    center.x + radius * 0.70f * cos(minuteAngle).toFloat(),
-                    center.y + radius * 0.70f * sin(minuteAngle).toFloat(),
-                ),
-                strokeWidth = 3.dp.toPx(),
+                start = Offset(center.x - radius * 0.08f * minCos, center.y - radius * 0.08f * minSin),
+                end = Offset(center.x + radius * 0.69f * minCos, center.y + radius * 0.69f * minSin),
+                strokeWidth = 4.2.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = dialBgColor.copy(alpha = 0.62f),
+                start = Offset(center.x + radius * 0.16f * minCos, center.y + radius * 0.16f * minSin),
+                end = Offset(center.x + radius * 0.56f * minCos, center.y + radius * 0.56f * minSin),
+                strokeWidth = 1.3.dp.toPx(),
                 cap = StrokeCap.Round,
             )
 
             if (showSeconds) {
                 val secAngle = (seconds * 6.0 - 90.0) * PI / 180.0
+                val secCos = cos(secAngle).toFloat()
+                val secSin = sin(secAngle).toFloat()
                 drawLine(
                     color = secondColor,
-                    start = Offset(
-                        center.x - radius * 0.14f * cos(secAngle).toFloat(),
-                        center.y - radius * 0.14f * sin(secAngle).toFloat(),
-                    ),
-                    end = Offset(
-                        center.x + radius * 0.78f * cos(secAngle).toFloat(),
-                        center.y + radius * 0.78f * sin(secAngle).toFloat(),
-                    ),
-                    strokeWidth = 1.6.dp.toPx(),
+                    start = Offset(center.x - radius * 0.18f * secCos, center.y - radius * 0.18f * secSin),
+                    end = Offset(center.x + radius * 0.78f * secCos, center.y + radius * 0.78f * secSin),
+                    strokeWidth = 1.4.dp.toPx(),
                     cap = StrokeCap.Round,
+                )
+                drawCircle(
+                    color = secondColor,
+                    radius = 2.2.dp.toPx(),
+                    center = Offset(center.x + radius * 0.66f * secCos, center.y + radius * 0.66f * secSin),
                 )
             }
 
+            // Bullseye center pivot
             drawCircle(
                 color = if (showSeconds) secondColor else minuteColor,
-                radius = 3.8.dp.toPx(),
+                radius = 4.dp.toPx(),
+                center = center,
+            )
+            drawCircle(
+                color = dialBgColor,
+                radius = 1.7.dp.toPx(),
                 center = center,
             )
         }
 
+        // Cardinal numerals
+        Text(
+            text = "12",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 8.5.sp),
+            color = numeralColor,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp),
+        )
+        Text(
+            text = "6",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 8.5.sp),
+            color = numeralColor,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+        )
+        Text(
+            text = "3",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 8.5.sp),
+            color = numeralColor,
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 20.dp),
+        )
+        Text(
+            text = "9",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 8.5.sp),
+            color = numeralColor,
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 20.dp),
+        )
+
         if (showDate) {
-            Text(
-                text = dateText,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 8.5.sp,
-                ),
-                color = dateColor,
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 26.dp),
-                maxLines = 1,
-            )
+                    .padding(bottom = 35.dp)
+                    .clip(CircleShape)
+                    .background(datePillBg)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = dateLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 7.5.sp,
+                        letterSpacing = 0.4.sp,
+                    ),
+                    color = dateTextColor,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

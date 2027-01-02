@@ -131,16 +131,16 @@
     <string name="car_status_adb_required">ADB requis</string>
     <string name="car_status_permission">Permission</string>
     <string name="car_status_unavailable">Indispo.</string>
-    <string name="car_toast_enabled">GPS activé (mode 3)</string>
-    <string name="car_toast_disabled">GPS désactivé (mode 0)</string>
+    <string name="car_toast_enabled">GPS activé</string>
+    <string name="car_toast_disabled">GPS désactivé</string>
     <string name="car_toast_permission_missing">Permission WRITE_SECURE_SETTINGS manquante</string>
     <string name="car_toast_bt_unavailable">Bluetooth indisponible</string>
     <string name="car_toast_wifi_unavailable">Wi-Fi indisponible</string>
     <string name="car_toast_data_unavailable">Données mobiles indisponibles</string>
 
     <string name="snackbar_command_copied">Commande ADB copiée.</string>
-    <string name="snackbar_gps_enabled">Localisation activée (mode 3).</string>
-    <string name="snackbar_gps_disabled">Localisation désactivée (mode 0).</string>
+    <string name="snackbar_gps_enabled">Localisation activée.</string>
+    <string name="snackbar_gps_disabled">Localisation désactivée.</string>
     <string name="snackbar_bt_enabling">Activation du Bluetooth…</string>
     <string name="snackbar_bt_disabling">Désactivation du Bluetooth…</string>
     <string name="snackbar_bt_failed">Impossible de basculer le Bluetooth.</string>
