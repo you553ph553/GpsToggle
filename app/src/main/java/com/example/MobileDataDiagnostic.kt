@@ -6,11 +6,12 @@ import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
-import android.provider.Settings
 import android.telephony.TelephonyManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
@@ -18,44 +19,74 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+data class MobileDataActionOutcome(
+    val isSuccess: Boolean,
+    val isEnabledAfter: Boolean?,
+    val errorMessage: String?,
+    val log: String,
+)
+
 /**
- * Runs a full step-by-step diagnostic of Shizuku + ShellService mobile data toggling.
- * Captures Shizuku state, bindUserService lifecycle, before/after settings (3s delay),
- * raw ShellService response, and full stack traces for any exception.
+ * Single shared implementation for toggling mobile data via Shizuku + ShellService.
+ * Used identically by the phone toggle button, Android Auto button, tile refresh trigger,
+ * and the "Tester les données" diagnostic card.
+ *
+ * Uses ONLY TelephonyManager.isDataEnabled as the real state (never reads or writes "mobile_data").
  */
 object MobileDataDiagnostic {
 
-    private const val GLOBAL_MOBILE_DATA_KEY = "mobile_data"
     private const val SERVICE_CONNECT_TIMEOUT_MS = 10_000L
-    private const val POST_ACTION_WAIT_MS = 3_000L
-    private const val DIAG_PROCESS_SUFFIX = "shizuku_diag"
+    const val POST_ACTION_WAIT_MS = 3_000L
+    private const val SERVICE_PROCESS_SUFFIX = "shizuku_diag"
 
-    private data class DataSnapshot(
-        val globalMobileData: String,
-        val telephonyIsDataEnabled: String,
-        val resolvedEnabled: Boolean?,
-    )
+    private val actionMutex = Mutex()
+
+    @SuppressLint("MissingPermission")
+    fun readTelephonyDataEnabled(context: Context): Boolean? = try {
+        context.applicationContext.getSystemService(TelephonyManager::class.java)?.isDataEnabled
+    } catch (_: Throwable) {
+        null
+    }
 
     suspend fun run(
         context: Context,
-        onProgress: (String) -> Unit,
-    ): String {
+        onProgress: ((String) -> Unit)? = null,
+    ): String = toggleAndLog(context, onProgress).log
+
+    suspend fun toggleAndLog(
+        context: Context,
+        onProgress: ((String) -> Unit)? = null,
+    ): MobileDataActionOutcome = actionMutex.withLock {
         val appContext = context.applicationContext
         val sb = StringBuilder()
         val timeFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
 
+        fun emit() {
+            onProgress?.invoke(sb.toString().trimEnd())
+        }
+
         fun log(line: String) {
             sb.appendLine("[${timeFmt.format(Date())}] $line")
-            onProgress(sb.toString().trimEnd())
+            emit()
         }
 
         fun logError(label: String, t: Throwable) {
             log("$label : EXCEPTION ${t::class.java.name}: ${t.message}")
             sb.appendLine(t.stackTraceToString().trimEnd())
-            onProgress(sb.toString().trimEnd())
+            emit()
         }
 
-        log("=== Diagnostic données mobiles (v${BuildConfig.VERSION_NAME} / ${BuildConfig.VERSION_CODE}) ===")
+        fun fail(message: String): MobileDataActionOutcome {
+            log("ÉCHEC : $message")
+            return MobileDataActionOutcome(
+                isSuccess = false,
+                isEnabledAfter = null,
+                errorMessage = message,
+                log = sb.toString().trimEnd(),
+            )
+        }
+
+        log("=== Action données mobiles (v${BuildConfig.VERSION_NAME} / ${BuildConfig.VERSION_CODE}) ===")
 
         // 1. Shizuku status calls
         log("--- 1. État Shizuku ---")
@@ -65,44 +96,49 @@ object MobileDataDiagnostic {
             v
         } catch (t: Throwable) {
             logError("Shizuku.pingBinder()", t)
-            false
+            return@withLock fail("Shizuku.pingBinder() erreur: ${t.message ?: t::class.java.simpleName}")
         }
 
-        if (pingOk) {
-            try {
-                val perm = Shizuku.checkSelfPermission()
-                val permLabel = if (perm == PackageManager.PERMISSION_GRANTED) "PERMISSION_GRANTED" else "DENIED"
-                log("Shizuku.checkSelfPermission() = $perm ($permLabel)")
-            } catch (t: Throwable) {
-                logError("Shizuku.checkSelfPermission()", t)
-            }
-
-            try {
-                log("Shizuku.getUid() = ${Shizuku.getUid()}")
-            } catch (t: Throwable) {
-                logError("Shizuku.getUid()", t)
-            }
-
-            try {
-                log("Shizuku.getVersion() = ${Shizuku.getVersion()}")
-            } catch (t: Throwable) {
-                logError("Shizuku.getVersion()", t)
-            }
-        } else {
-            log("pingBinder() = false : checkSelfPermission(), getUid(), getVersion() ignorés pour éviter un crash binder.")
+        if (!pingOk) {
+            return@withLock fail("Shizuku non démarré.")
         }
 
-        // Read before snapshot
+        val hasPermission = try {
+            val perm = Shizuku.checkSelfPermission()
+            val granted = perm == PackageManager.PERMISSION_GRANTED
+            log("Shizuku.checkSelfPermission() = $perm (${if (granted) "PERMISSION_GRANTED" else "DENIED"})")
+            granted
+        } catch (t: Throwable) {
+            logError("Shizuku.checkSelfPermission()", t)
+            return@withLock fail("Shizuku.checkSelfPermission() erreur: ${t.message ?: t::class.java.simpleName}")
+        }
+
+        try {
+            log("Shizuku.getUid() = ${Shizuku.getUid()}")
+        } catch (t: Throwable) {
+            logError("Shizuku.getUid()", t)
+        }
+
+        try {
+            log("Shizuku.getVersion() = ${Shizuku.getVersion()}")
+        } catch (t: Throwable) {
+            logError("Shizuku.getVersion()", t)
+        }
+
+        if (!hasPermission) {
+            return@withLock fail("Shizuku non autorisé.")
+        }
+
+        // Read before snapshot strictly from TelephonyManager.isDataEnabled
         log("--- 4a. État AVANT ---")
-        val before = readSnapshot(appContext, ::log, ::logError)
-        log("AVANT Settings.Global \"mobile_data\" = ${before.globalMobileData}")
-        log("AVANT TelephonyManager.isDataEnabled = ${before.telephonyIsDataEnabled}")
+        val beforeEnabled = readIsDataEnabledVerbose(appContext, ::log, ::logError)
+        log("AVANT TelephonyManager.isDataEnabled = ${beforeEnabled?.toString() ?: "<illisible>"}")
 
-        val currentEnabled = before.resolvedEnabled
-        if (currentEnabled == null) {
-            log("Impossible de déterminer l'état actuel des données mobiles (ni mobile_data ni isDataEnabled lisibles). Commande choisie par défaut : svc data enable")
+        if (beforeEnabled == null) {
+            return@withLock fail("Impossible de lire TelephonyManager.isDataEnabled avant l'action.")
         }
-        val targetEnabled = !(currentEnabled ?: false)
+
+        val targetEnabled = !beforeEnabled
         val command = if (targetEnabled) {
             ShellService.CMD_DATA_ENABLE
         } else {
@@ -110,21 +146,16 @@ object MobileDataDiagnostic {
         }
 
         log("--- 3a. Préparation commande ---")
-        log("État lu avant (resolvedEnabled) = ${currentEnabled?.toString() ?: "inconnu"}")
+        log("État lu avant (isDataEnabled) = $beforeEnabled")
         log("Commande à envoyer = \"$command\"")
 
         // 2. bindUserService
         log("--- 2. bindUserService ---")
-        if (!pingOk) {
-            log("bindUserService annulé : Shizuku.pingBinder() = false")
-            return sb.toString().trimEnd()
-        }
-
         val args = Shizuku.UserServiceArgs(
             ComponentName(appContext.packageName, ShellService::class.java.name)
         )
             .daemon(false)
-            .processNameSuffix(DIAG_PROCESS_SUFFIX)
+            .processNameSuffix(SERVICE_PROCESS_SUFFIX)
             .debuggable(BuildConfig.DEBUG)
             .version(BuildConfig.VERSION_CODE)
 
@@ -172,12 +203,12 @@ object MobileDataDiagnostic {
         }
 
         try {
-            log("Appel de Shizuku.bindUserService(${ShellService::class.java.name}, suffix=$DIAG_PROCESS_SUFFIX, version=${BuildConfig.VERSION_CODE})...")
+            log("Appel de Shizuku.bindUserService(${ShellService::class.java.name}, suffix=$SERVICE_PROCESS_SUFFIX, version=${BuildConfig.VERSION_CODE})...")
             Shizuku.bindUserService(args, connection)
             log("Shizuku.bindUserService appelé sans exception. Attente de onServiceConnected (${SERVICE_CONNECT_TIMEOUT_MS} ms max)...")
         } catch (t: Throwable) {
             logError("Shizuku.bindUserService", t)
-            return sb.toString().trimEnd()
+            return@withLock fail("bindUserService a échoué: ${t.message ?: t::class.java.simpleName}")
         }
 
         val bindResult = withTimeoutOrNull(SERVICE_CONNECT_TIMEOUT_MS) {
@@ -186,90 +217,88 @@ object MobileDataDiagnostic {
 
         val shell = when {
             bindResult == null -> {
-                log("bindUserService : DÉLAI DÉPASSÉ (${SERVICE_CONNECT_TIMEOUT_MS} ms sans onServiceConnected)")
                 safeUnbind(args, connection, ::logError)
-                return sb.toString().trimEnd()
+                return@withLock fail("Délai dépassé (${SERVICE_CONNECT_TIMEOUT_MS} ms sans onServiceConnected).")
             }
             bindResult.isSuccess -> bindResult.getOrThrow()
             else -> {
-                bindResult.exceptionOrNull()?.let { logError("Attente onServiceConnected", it) }
+                val err = bindResult.exceptionOrNull()
+                if (err != null) logError("Attente onServiceConnected", err)
                 safeUnbind(args, connection, ::logError)
-                return sb.toString().trimEnd()
+                return@withLock fail(err?.message ?: "Échec de connexion au service Shizuku.")
             }
         }
 
         // 3. Execute command via ShellService
         log("--- 3b. Exécution ShellService ---")
-        try {
+        val commandError: String? = try {
             log("Appel de shell.run(\"$command\")...")
             val rawResponse = withContext(Dispatchers.IO) {
                 shell.run(command)
             }
             log("Réponse brute ShellService = \"${rawResponse ?: "<null>"}\"")
             log("Analyse : ${describeShellResponse(rawResponse)}")
+            if (rawResponse == ShellService.OK_RESULT) {
+                null
+            } else {
+                describeShellResponse(rawResponse)
+            }
         } catch (t: Throwable) {
             logError("shell.run(\"$command\")", t)
+            t.message ?: t::class.java.simpleName
         } finally {
             safeUnbind(args, connection, ::logError)
         }
 
-        // 4. Wait 3 seconds and re-read
+        if (commandError != null) {
+            return@withLock fail(commandError)
+        }
+
+        // 4. Wait 3 seconds and re-read ONLY TelephonyManager.isDataEnabled
         log("--- 4b. Attente de 3 secondes puis relecture ---")
         delay(POST_ACTION_WAIT_MS)
-        val after = readSnapshot(appContext, ::log, ::logError)
-        log("APRÈS (3s) Settings.Global \"mobile_data\" = ${after.globalMobileData}")
-        log("APRÈS (3s) TelephonyManager.isDataEnabled = ${after.telephonyIsDataEnabled}")
-        log(
-            "Résultat inversion : avant=${currentEnabled?.toString() ?: "inconnu"}, " +
-                "cible=$targetEnabled, après=${after.resolvedEnabled?.toString() ?: "inconnu"}"
-        )
-        log("=== Fin du diagnostic ===")
-        return sb.toString().trimEnd()
+        val afterEnabled = readIsDataEnabledVerbose(appContext, ::log, ::logError)
+        log("APRÈS (3s) TelephonyManager.isDataEnabled = ${afterEnabled?.toString() ?: "<illisible>"}")
+        log("Résultat inversion : avant=$beforeEnabled, cible=$targetEnabled, après=${afterEnabled?.toString() ?: "inconnu"}")
+
+        // Refresh phone, Android Auto, and Quick Settings tile
+        ConnectivityController.notifyMobileDataRefresh()
+        LocationController.requestTileUpdate(appContext)
+        log("=== Fin ===")
+
+        return@withLock if (afterEnabled != null) {
+            MobileDataActionOutcome(
+                isSuccess = true,
+                isEnabledAfter = afterEnabled,
+                errorMessage = null,
+                log = sb.toString().trimEnd(),
+            )
+        } else {
+            MobileDataActionOutcome(
+                isSuccess = false,
+                isEnabledAfter = null,
+                errorMessage = "Impossible de relire TelephonyManager.isDataEnabled après 3 s.",
+                log = sb.toString().trimEnd(),
+            )
+        }
     }
 
     @SuppressLint("MissingPermission")
-    private fun readSnapshot(
+    private fun readIsDataEnabledVerbose(
         context: Context,
         log: (String) -> Unit,
         logError: (String, Throwable) -> Unit,
-    ): DataSnapshot {
-        val globalInt: Int? = try {
-            Settings.Global.getInt(context.contentResolver, GLOBAL_MOBILE_DATA_KEY)
-        } catch (t: Throwable) {
-            logError("Settings.Global.getInt(\"$GLOBAL_MOBILE_DATA_KEY\")", t)
+    ): Boolean? = try {
+        val tm = context.getSystemService(TelephonyManager::class.java)
+        if (tm == null) {
+            log("TelephonyManager est null")
             null
+        } else {
+            tm.isDataEnabled
         }
-        val globalStr = globalInt?.toString() ?: "<erreur/absent>"
-
-        var telephonyBool: Boolean? = null
-        val telephonyStr = try {
-            val tm = context.getSystemService(TelephonyManager::class.java)
-            if (tm == null) {
-                "<TelephonyManager null>"
-            } else {
-                val enabled = tm.isDataEnabled
-                telephonyBool = enabled
-                enabled.toString()
-            }
-        } catch (t: Throwable) {
-            logError("TelephonyManager.isDataEnabled", t)
-            "<exception: ${t::class.java.simpleName}>"
-        }
-
-        val resolved = telephonyBool ?: when (globalInt) {
-            1 -> true
-            0 -> false
-            else -> null
-        }
-        if (globalInt != null && telephonyBool != null && (globalInt == 1) != telephonyBool) {
-            log("Note : divergence entre mobile_data ($globalInt) et isDataEnabled ($telephonyBool)")
-        }
-
-        return DataSnapshot(
-            globalMobileData = globalStr,
-            telephonyIsDataEnabled = telephonyStr,
-            resolvedEnabled = resolved,
-        )
+    } catch (t: Throwable) {
+        logError("TelephonyManager.isDataEnabled", t)
+        null
     }
 
     private fun safeUnbind(

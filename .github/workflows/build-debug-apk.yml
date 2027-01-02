@@ -55,8 +55,8 @@ jobs:
               fi
             done <<< "$ALL_TAGS"
 
-            if (( BEST_TOTAL < 27 )); then
-              NEXT_TOTAL=27
+            if (( BEST_TOTAL < 28 )); then
+              NEXT_TOTAL=28
             else
               NEXT_TOTAL=$(( BEST_TOTAL + 1 ))
             fi

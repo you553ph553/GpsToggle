@@ -3,12 +3,8 @@ package com.example
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Context
-import android.net.Uri
 import android.net.wifi.WifiManager
-import android.provider.Settings
 import android.telephony.TelephonyManager
-
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,17 +42,12 @@ sealed interface MobileDataToggleResult {
 
 object ConnectivityController {
 
-    private const val GLOBAL_MOBILE_DATA_KEY = "mobile_data"
-    const val MOBILE_DATA_REFRESH_DELAY_MS = 1000L
-
     private val _mobileDataRefreshTick = MutableStateFlow(0L)
     val mobileDataRefreshTick: StateFlow<Long> = _mobileDataRefreshTick.asStateFlow()
 
     fun notifyMobileDataRefresh() {
         _mobileDataRefreshTick.value += 1L
     }
-
-    fun mobileDataUri(): Uri = Settings.Global.getUriFor(GLOBAL_MOBILE_DATA_KEY)
 
     fun getBluetoothAdapter(context: Context): BluetoothAdapter? = try {
         context.getSystemService(BluetoothManager::class.java)?.adapter
@@ -128,20 +119,16 @@ object ConnectivityController {
             false
         }
 
-        val mobileDataSetting = readGlobalMobileDataSetting(context)
         val telephonyManager = getTelephonyManager(context)
-        val hasSimOrSetting = mobileDataSetting != null || try {
+        val isDataEnabled = readMobileDataEnabled(telephonyManager)
+        val hasMobileData = isDataEnabled != null || try {
             telephonyManager != null && telephonyManager.simState != TelephonyManager.SIM_STATE_ABSENT
         } catch (_: Exception) {
-            telephonyManager != null
-        }
-        val mobileDataEnabled = if (hasSimOrSetting) {
-            readMobileDataEnabled(context, mobileDataSetting, telephonyManager) ?: false
-        } else {
             false
         }
+        val mobileDataEnabled = isDataEnabled ?: false
         val mobileDataPhase = when {
-            !hasSimOrSetting -> TogglePhase.UNAVAILABLE
+            !hasMobileData -> TogglePhase.UNAVAILABLE
             mobileDataEnabled -> TogglePhase.ON
             else -> TogglePhase.OFF
         }
@@ -153,7 +140,7 @@ object ConnectivityController {
             isWifiAvailable = wifiManager != null,
             isWifiEnabled = wifiEnabled,
             wifiPhase = wifiPhase,
-            isMobileDataAvailable = hasSimOrSetting,
+            isMobileDataAvailable = hasMobileData,
             isMobileDataEnabled = mobileDataEnabled,
             mobileDataPhase = mobileDataPhase,
         )
@@ -196,67 +183,28 @@ object ConnectivityController {
     }
 
     /**
-     * Toggles mobile data exclusively via the Shizuku AIDL UserService ("svc data enable" /
-     * "svc data disable"). Waits 1 second after execution, re-reads Settings.Global "mobile_data",
-     * notifies phone/Android Auto observers, and refreshes the Quick Settings tile.
-     * Never writes "mobile_data" directly and never fakes a success result.
+     * Toggles mobile data using the exact same shared flow as "Tester les données":
+     * reads TelephonyManager.isDataEnabled, sends the opposite command via ShellService,
+     * waits 3 seconds, re-reads TelephonyManager.isDataEnabled, and refreshes all three interfaces.
      */
-    suspend fun toggleMobileDataViaShizuku(context: Context): MobileDataToggleResult {
-        val status = readStatus(context)
-        if (!status.isMobileDataAvailable) {
-            return MobileDataToggleResult.Error(context.getString(R.string.snackbar_data_unavailable))
-        }
-
-        val targetEnabled = !status.isMobileDataEnabled
-        val commandResult = ShizukuManager.setMobileDataEnabled(context, enable = targetEnabled)
-        if (commandResult is ShizukuCommandResult.Error) {
-            return MobileDataToggleResult.Error(commandResult.message)
-        }
-
-        delay(MOBILE_DATA_REFRESH_DELAY_MS)
-
-        val rereadSetting = readGlobalMobileDataSetting(context)
-        val updatedEnabled = when {
-            rereadSetting != null -> rereadSetting == 1
-            else -> readMobileDataEnabled(null, getTelephonyManager(context))
-        }
-
-        notifyMobileDataRefresh()
-        LocationController.requestTileUpdate(context)
-
-        return if (updatedEnabled != null) {
-            MobileDataToggleResult.Success(isEnabled = updatedEnabled)
+    suspend fun toggleMobileDataViaShizuku(
+        context: Context,
+        onProgress: ((String) -> Unit)? = null,
+    ): MobileDataToggleResult {
+        val outcome = MobileDataDiagnostic.toggleAndLog(context, onProgress)
+        return if (outcome.isSuccess && outcome.isEnabledAfter != null) {
+            MobileDataToggleResult.Success(isEnabled = outcome.isEnabledAfter)
         } else {
-            MobileDataToggleResult.Error("Impossible de relire Settings.Global \"mobile_data\".")
+            MobileDataToggleResult.Error(outcome.errorMessage ?: "Échec du basculement des données mobiles.")
         }
     }
 
-    private fun readGlobalMobileDataSetting(context: Context): Int? = try {
-        val value = Settings.Global.getInt(context.contentResolver, GLOBAL_MOBILE_DATA_KEY, -1)
-        if (value == 0 || value == 1) value else null
+    @Suppress("MissingPermission")
+    private fun readMobileDataEnabled(
+        telephonyManager: TelephonyManager?,
+    ): Boolean? = try {
+        telephonyManager?.isDataEnabled
     } catch (_: Exception) {
         null
-    }
-
-    @Suppress("MissingPermission")
-    private fun readMobileDataEnabled(
-        context: Context,
-        globalSetting: Int?,
-        telephonyManager: TelephonyManager?,
-    ): Boolean? = readMobileDataEnabled(globalSetting, telephonyManager)
-
-    @Suppress("MissingPermission")
-    private fun readMobileDataEnabled(
-        globalSetting: Int?,
-        telephonyManager: TelephonyManager?,
-    ): Boolean? {
-        if (globalSetting != null) {
-            return globalSetting == 1
-        }
-        return try {
-            telephonyManager?.isDataEnabled
-        } catch (_: Exception) {
-            null
-        }
     }
 }

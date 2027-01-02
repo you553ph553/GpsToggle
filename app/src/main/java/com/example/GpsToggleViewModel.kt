@@ -449,11 +449,6 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
                 false,
                 locationObserver,
             )
-            appContext.contentResolver.registerContentObserver(
-                ConnectivityController.mobileDataUri(),
-                false,
-                locationObserver,
-            )
             val filter = IntentFilter().apply {
                 addAction(LocationManager.MODE_CHANGED_ACTION)
                 addAction(LocationManager.PROVIDERS_CHANGED_ACTION)

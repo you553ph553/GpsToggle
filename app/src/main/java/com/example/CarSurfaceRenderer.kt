@@ -537,11 +537,6 @@ class CarSurfaceRenderer(
                     false,
                     observer,
                 )
-                carContext.contentResolver.registerContentObserver(
-                    ConnectivityController.mobileDataUri(),
-                    false,
-                    observer,
-                )
                 locationObserver = observer
             } catch (_: Exception) {
             }

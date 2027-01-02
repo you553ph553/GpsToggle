@@ -19,12 +19,18 @@ class MainActivity : ComponentActivity() {
         UpdateCheckWorker.schedulePeriodicCheck(this)
         handleUpdateIntent(intent)
         ShizukuManager.registerListeners()
+        viewModel.refreshStatus()
         enableEdgeToEdge()
         setContent {
             GpsToggleTheme {
                 GpsToggleScreen(viewModel = viewModel)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshStatus()
     }
 
     override fun onDestroy() {

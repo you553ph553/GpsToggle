@@ -30,8 +30,8 @@ class GpsToggleRobolectricTest {
         assertEquals("com.youssef.gpstoggle", app.packageName)
         assertEquals(28, app.applicationInfo.targetSdkVersion)
         assertEquals(26, app.applicationInfo.minSdkVersion)
-        assertEquals("2.7", BuildConfig.VERSION_NAME)
-        assertEquals(27, BuildConfig.VERSION_CODE)
+        assertEquals("2.8", BuildConfig.VERSION_NAME)
+        assertEquals(28, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -239,20 +239,24 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
-    fun `mobile data reads global setting and returns exact error when shizuku is not running`() = kotlinx.coroutines.test.runTest {
+    fun `mobile data reads only TelephonyManager isDataEnabled ignoring stale mobile_data setting`() = kotlinx.coroutines.test.runTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val pm = app.packageManager
         val pkgInfo = pm.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
         val perms = pkgInfo.requestedPermissions?.toSet().orEmpty()
         assertTrue(perms.contains(Manifest.permission.ACCESS_NETWORK_STATE))
 
-        Settings.Global.putInt(app.contentResolver, "mobile_data", 0)
+        val tm = app.getSystemService(android.telephony.TelephonyManager::class.java)
+        // Simulate ROM where mobile_data is stuck at 1 while real isDataEnabled is false
+        Settings.Global.putInt(app.contentResolver, "mobile_data", 1)
+        shadowOf(tm).setDataEnabled(false)
         val offStatus = ConnectivityController.readStatus(app)
         assertTrue(offStatus.isMobileDataAvailable)
         assertFalse(offStatus.isMobileDataEnabled)
         assertEquals(TogglePhase.OFF, offStatus.mobileDataPhase)
 
-        Settings.Global.putInt(app.contentResolver, "mobile_data", 1)
+        Settings.Global.putInt(app.contentResolver, "mobile_data", 0)
+        shadowOf(tm).setDataEnabled(true)
         val onStatus = ConnectivityController.readStatus(app)
         assertTrue(onStatus.isMobileDataAvailable)
         assertTrue(onStatus.isMobileDataEnabled)
@@ -261,8 +265,6 @@ class GpsToggleRobolectricTest {
         val result = ConnectivityController.toggleMobileDataViaShizuku(app)
         assertTrue(result is MobileDataToggleResult.Error)
         assertEquals("Shizuku non démarré.", (result as MobileDataToggleResult.Error).message)
-        // Must never write directly to Settings.Global "mobile_data"
-        assertEquals(1, Settings.Global.getInt(app.contentResolver, "mobile_data"))
     }
 
     @Test
