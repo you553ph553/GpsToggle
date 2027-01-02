@@ -121,6 +121,7 @@ fun ExpressiveTogglesGrid(
     val dataWarning = uiState.connectivity.isMobileDataAvailable &&
         uiState.shizukuStatus != ShizukuStatus.READY
     val dataBadge = when {
+        uiState.isMobileDataBusy -> stringResource(R.string.badge_in_progress)
         dataWarning -> stringResource(R.string.badge_shizuku)
         uiState.connectivity.mobileDataPhase == TogglePhase.ON -> stringResource(R.string.badge_on)
         uiState.connectivity.mobileDataPhase == TogglePhase.OFF -> stringResource(R.string.badge_off)
@@ -221,6 +222,7 @@ fun ExpressiveTogglesGrid(
                             shapeSize = shapeSize,
                             isActive = dataActive,
                             isWarning = dataWarning,
+                            enabled = !uiState.isMobileDataBusy,
                             contentDesc = stringResource(R.string.toggle_data_content_desc),
                             testTag = "mobile_data_toggle_button",
                             onClick = onMobileDataClick,
@@ -269,6 +271,7 @@ private fun ExpressiveShapeToggleItem(
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val pixelColors = LocalPixelColors.current
     val haptic = LocalHapticFeedback.current
@@ -341,6 +344,7 @@ private fun ExpressiveShapeToggleItem(
             }
             .testTag(testTag)
             .clickable(
+                enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = {
@@ -369,6 +373,7 @@ private fun ExpressiveShapeToggleItem(
                     }
                 )
                 .clickable(
+                    enabled = enabled,
                     interactionSource = interactionSource,
                     indication = ripple(bounded = true, color = iconTint),
                     onClick = {

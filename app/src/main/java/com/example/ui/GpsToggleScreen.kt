@@ -211,17 +211,6 @@ fun GpsToggleScreen(
         viewModel.onCommandCopied()
     }
 
-    val copyDiagnosticLog: () -> Unit = {
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard?.setPrimaryClip(
-            ClipData.newPlainText(
-                context.getString(R.string.diagnostic_card_title),
-                uiState.diagnosticLog,
-            )
-        )
-        viewModel.onDiagnosticCopied()
-    }
-
     // Material You inspired soft tonal backdrop derived directly from the phone's theme.
     val backdropBrush = Brush.verticalGradient(
         colors = listOf(
@@ -360,8 +349,6 @@ fun GpsToggleScreen(
                                     onBluetoothClick = viewModel::onBluetoothClicked,
                                     onMobileDataClick = viewModel::onMobileDataClicked,
                                     onAuthorizeShizukuClick = viewModel::requestShizukuPermission,
-                                    onRunDiagnosticClick = viewModel::runMobileDataDiagnostic,
-                                    onCopyDiagnosticClick = copyDiagnosticLog,
                                     onInstallClick = viewModel::downloadAndInstallUpdate,
                                 )
 
@@ -372,6 +359,7 @@ fun GpsToggleScreen(
                                     onWallpaperPicked = viewModel::onWallpaperPicked,
                                     onWallpaperRemove = viewModel::onWallpaperRemoved,
                                     onWallpaperDimChange = viewModel::onWallpaperDimChanged,
+                                    onWallpaperError = { viewModel.emitMessage(R.string.snackbar_wallpaper_failed) },
                                     onClockFaceChange = viewModel::onClockFaceChanged,
                                     onClockColorThemeChange = viewModel::onClockColorThemeChanged,
                                     onClockStyleChange = viewModel::onClockStyleChanged,
@@ -407,8 +395,6 @@ private fun TogglesTabContent(
     onBluetoothClick: () -> Unit,
     onMobileDataClick: () -> Unit,
     onAuthorizeShizukuClick: () -> Unit,
-    onRunDiagnosticClick: () -> Unit,
-    onCopyDiagnosticClick: () -> Unit,
     onInstallClick: (UpdateCheckResult.UpdateAvailable) -> Unit,
 ) {
     val showBanner = uiState.updateState is UpdateCheckResult.UpdateAvailable ||
@@ -453,13 +439,6 @@ private fun TogglesTabContent(
             onAuthorizeClick = onAuthorizeShizukuClick,
         )
 
-        PixelDiagnosticCard(
-            diagnosticLog = uiState.diagnosticLog,
-            isRunning = uiState.isDiagnosticRunning,
-            onTestClick = onRunDiagnosticClick,
-            onCopyClick = onCopyDiagnosticClick,
-        )
-
         Spacer(modifier = Modifier.height(6.dp))
     }
 }
@@ -472,6 +451,7 @@ private fun SettingsTabContent(
     onWallpaperPicked: (Uri) -> Unit,
     onWallpaperRemove: () -> Unit,
     onWallpaperDimChange: (Float) -> Unit,
+    onWallpaperError: () -> Unit,
     onClockFaceChange: (ClockFace) -> Unit,
     onClockColorThemeChange: (ClockColorTheme) -> Unit,
     onClockStyleChange: (ClockStyle) -> Unit,
@@ -512,6 +492,7 @@ private fun SettingsTabContent(
             onWallpaperPicked = onWallpaperPicked,
             onWallpaperRemove = onWallpaperRemove,
             onWallpaperDimChange = onWallpaperDimChange,
+            onWallpaperError = { onWallpaperError() },
         )
 
         ClockOptionsCard(

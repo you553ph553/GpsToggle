@@ -5,9 +5,11 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.telephony.TelephonyManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class TogglePhase {
     ON,
@@ -38,12 +40,21 @@ sealed interface SystemToggleResult {
 sealed interface MobileDataToggleResult {
     data class Success(val isEnabled: Boolean) : MobileDataToggleResult
     data class Error(val message: String) : MobileDataToggleResult
+    data object Busy : MobileDataToggleResult
 }
 
 object ConnectivityController {
 
+    const val MOBILE_DATA_POLL_INTERVAL_MS = 200L
+    const val MOBILE_DATA_POLL_TIMEOUT_MS = 5_000L
+
     private val _mobileDataRefreshTick = MutableStateFlow(0L)
     val mobileDataRefreshTick: StateFlow<Long> = _mobileDataRefreshTick.asStateFlow()
+
+    private val _isMobileDataBusy = MutableStateFlow(false)
+    val isMobileDataBusy: StateFlow<Boolean> = _isMobileDataBusy.asStateFlow()
+
+    private val mobileDataInFlight = AtomicBoolean(false)
 
     fun notifyMobileDataRefresh() {
         _mobileDataRefreshTick.value += 1L
@@ -183,20 +194,78 @@ object ConnectivityController {
     }
 
     /**
-     * Toggles mobile data using the exact same shared flow as "Tester les données":
-     * reads TelephonyManager.isDataEnabled, sends the opposite command via ShellService,
-     * waits 3 seconds, re-reads TelephonyManager.isDataEnabled, and refreshes all three interfaces.
+     * Toggles mobile data using the persistent ShellService connection:
+     * ignores concurrent clicks, reads TelephonyManager.isDataEnabled, sends the opposite command,
+     * polls isDataEnabled every 200 ms (up to 5 s max), then refreshes all interfaces.
      */
     suspend fun toggleMobileDataViaShizuku(
         context: Context,
-        onProgress: ((String) -> Unit)? = null,
     ): MobileDataToggleResult {
-        val outcome = MobileDataDiagnostic.toggleAndLog(context, onProgress)
-        return if (outcome.isSuccess && outcome.isEnabledAfter != null) {
-            MobileDataToggleResult.Success(isEnabled = outcome.isEnabledAfter)
-        } else {
-            MobileDataToggleResult.Error(outcome.errorMessage ?: "Échec du basculement des données mobiles.")
+        if (!mobileDataInFlight.compareAndSet(false, true)) {
+            return MobileDataToggleResult.Busy
         }
+        val appContext = context.applicationContext
+        _isMobileDataBusy.value = true
+        notifyMobileDataRefresh()
+
+        return try {
+            val telephonyManager = getTelephonyManager(appContext)
+            val beforeEnabled = readMobileDataEnabled(telephonyManager)
+                ?: return MobileDataToggleResult.Error("Impossible de lire TelephonyManager.isDataEnabled.")
+
+            val targetEnabled = !beforeEnabled
+            when (val cmdResult = ShizukuManager.setMobileDataEnabled(appContext, targetEnabled)) {
+                is ShizukuCommandResult.Error -> return MobileDataToggleResult.Error(cmdResult.message)
+                ShizukuCommandResult.Success -> Unit
+            }
+
+            val afterEnabled = pollForMobileDataState(
+                targetEnabled = targetEnabled,
+                intervalMs = MOBILE_DATA_POLL_INTERVAL_MS,
+                maxWaitMs = MOBILE_DATA_POLL_TIMEOUT_MS,
+                readState = { readMobileDataEnabled(telephonyManager) },
+            )
+
+            when {
+                afterEnabled == null ->
+                    MobileDataToggleResult.Error("Impossible de relire TelephonyManager.isDataEnabled.")
+                afterEnabled == targetEnabled ->
+                    MobileDataToggleResult.Success(isEnabled = afterEnabled)
+                else ->
+                    MobileDataToggleResult.Error("Délai dépassé : l'état des données mobiles n'a pas changé.")
+            }
+        } finally {
+            _isMobileDataBusy.value = false
+            mobileDataInFlight.set(false)
+            notifyMobileDataRefresh()
+            LocationController.requestTileUpdate(appContext)
+        }
+    }
+
+    internal suspend fun pollForMobileDataState(
+        targetEnabled: Boolean,
+        intervalMs: Long = MOBILE_DATA_POLL_INTERVAL_MS,
+        maxWaitMs: Long = MOBILE_DATA_POLL_TIMEOUT_MS,
+        readState: () -> Boolean?,
+    ): Boolean? {
+        var lastState = readState()
+        if (lastState == targetEnabled) {
+            return lastState
+        }
+        var elapsedMs = 0L
+        while (elapsedMs < maxWaitMs) {
+            val stepMs = minOf(intervalMs, maxWaitMs - elapsedMs)
+            delay(stepMs)
+            elapsedMs += stepMs
+            val current = readState()
+            if (current != null) {
+                lastState = current
+                if (current == targetEnabled) {
+                    return current
+                }
+            }
+        }
+        return lastState
     }
 
     @Suppress("MissingPermission")

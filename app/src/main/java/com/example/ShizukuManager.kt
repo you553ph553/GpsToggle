@@ -7,10 +7,13 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.os.RemoteException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -29,7 +32,9 @@ sealed interface ShizukuCommandResult {
 }
 
 /**
- * Manages Shizuku binder lifecycle, permission requests, and AIDL UserService execution.
+ * Manages Shizuku binder lifecycle, permission requests, and persistent AIDL UserService execution.
+ * Keeps ShellService connected for as long as the phone app or Android Auto session is active,
+ * preconnecting eagerly and reconnecting only if the binder/service is lost.
  * Uses strictly the Shizuku API (never checks manager package names) for fork compatibility
  * (thedjchi, Shevery, ShizukuPlus).
  */
@@ -46,6 +51,13 @@ object ShizukuManager {
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
     private val serviceMutex = Mutex()
+    private val clientLock = Any()
+    private val activeClients = mutableSetOf<String>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var appContext: Context? = null
+
     private var listenersRegistered = false
 
     @Volatile
@@ -62,7 +74,9 @@ object ShizukuManager {
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
         _lastError.value = null
-        refreshStatus()
+        if (refreshStatus() == ShizukuStatus.READY) {
+            prewarmIfActive()
+        }
     }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
@@ -74,11 +88,70 @@ object ShizukuManager {
         if (requestCode == REQUEST_CODE_SHIZUKU) {
             if (grantResult == PackageManager.PERMISSION_GRANTED) {
                 _lastError.value = null
+                refreshStatus()
+                prewarmIfActive()
             } else {
                 _lastError.value = "Autorisation Shizuku refusée."
+                refreshStatus()
             }
-            refreshStatus()
         }
+    }
+
+    /**
+     * Marks a UI client (e.g. phone activity or Android Auto session) as active,
+     * registers Shizuku listeners, and preconnects ShellService immediately if ready.
+     */
+    fun retainClient(clientId: String, context: Context) {
+        val ctx = context.applicationContext
+        synchronized(clientLock) {
+            appContext = ctx
+            activeClients.add(clientId)
+        }
+        registerListeners()
+        prewarm(ctx)
+    }
+
+    /**
+     * Releases a UI client. Listeners and ShellService stay alive until the last active
+     * client is released.
+     */
+    fun releaseClient(clientId: String) {
+        val shouldTearDown = synchronized(clientLock) {
+            activeClients.remove(clientId)
+            activeClients.isEmpty()
+        }
+        if (shouldTearDown) {
+            unregisterListeners()
+            unbind()
+        }
+    }
+
+    /**
+     * Preconnects ShellService in the background if Shizuku is running, authorized,
+     * and the cached binder is missing or dead.
+     */
+    fun prewarm(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        if (refreshStatus() != ShizukuStatus.READY) return
+        val existing = boundService
+        if (existing != null && isBinderAlive(existing)) return
+
+        scope.launch {
+            serviceMutex.withLock {
+                if (refreshStatus() != ShizukuStatus.READY) return@withLock
+                val current = boundService
+                if (current != null && isBinderAlive(current)) return@withLock
+                ensureServiceConnected(ctx)
+            }
+        }
+    }
+
+    private fun prewarmIfActive() {
+        val ctx = synchronized(clientLock) {
+            if (activeClients.isEmpty()) null else appContext
+        } ?: return
+        prewarm(ctx)
     }
 
     fun registerListeners() {
@@ -145,6 +218,7 @@ object ShizukuManager {
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
                 _status.value = ShizukuStatus.READY
                 _lastError.value = null
+                prewarmIfActive()
                 return null
             }
             if (Shizuku.isPreV11()) {
@@ -190,37 +264,47 @@ object ShizukuManager {
             ShizukuStatus.READY -> Unit
         }
 
-        val service = when (val connectResult = ensureServiceConnected(appContext)) {
-            is ServiceBindResult.Connected -> connectResult.service
-            is ServiceBindResult.Failed -> {
-                _lastError.value = connectResult.message
-                return@withLock ShizukuCommandResult.Error(connectResult.message)
+        // Reuse the persistent connection; retry binding once only if IPC fails because the service died.
+        for (attempt in 0..1) {
+            val service = when (val connectResult = ensureServiceConnected(appContext)) {
+                is ServiceBindResult.Connected -> connectResult.service
+                is ServiceBindResult.Failed -> {
+                    _lastError.value = connectResult.message
+                    return@withLock ShizukuCommandResult.Error(connectResult.message)
+                }
+            }
+
+            val rawOutput = try {
+                withContext(Dispatchers.IO) {
+                    service.run(command)
+                }
+            } catch (e: RemoteException) {
+                unbindInternal()
+                if (attempt == 0) {
+                    continue
+                }
+                val msg = "Erreur IPC Shizuku: ${formatThrowable(e)}"
+                _lastError.value = msg
+                return@withLock ShizukuCommandResult.Error(msg)
+            } catch (t: Throwable) {
+                val msg = formatThrowable(t)
+                _lastError.value = msg
+                return@withLock ShizukuCommandResult.Error(msg)
+            }
+
+            return@withLock if (rawOutput == ShellService.OK_RESULT) {
+                _lastError.value = null
+                ShizukuCommandResult.Success
+            } else {
+                val errorMsg = parseServiceError(rawOutput)
+                _lastError.value = errorMsg
+                ShizukuCommandResult.Error(errorMsg)
             }
         }
 
-        val rawOutput = try {
-            withContext(Dispatchers.IO) {
-                service.run(command)
-            }
-        } catch (e: RemoteException) {
-            clearCachedService()
-            val msg = "Erreur IPC Shizuku: ${formatThrowable(e)}"
-            _lastError.value = msg
-            return@withLock ShizukuCommandResult.Error(msg)
-        } catch (t: Throwable) {
-            val msg = formatThrowable(t)
-            _lastError.value = msg
-            return@withLock ShizukuCommandResult.Error(msg)
-        }
-
-        if (rawOutput == ShellService.OK_RESULT) {
-            _lastError.value = null
-            ShizukuCommandResult.Success
-        } else {
-            val errorMsg = parseServiceError(rawOutput)
-            _lastError.value = errorMsg
-            ShizukuCommandResult.Error(errorMsg)
-        }
+        val msg = "Service Shizuku indisponible."
+        _lastError.value = msg
+        ShizukuCommandResult.Error(msg)
     }
 
     private sealed interface ServiceBindResult {
@@ -246,22 +330,28 @@ object ShizukuManager {
         val deferred = CompletableDeferred<Result<IShell>>()
         pendingServiceDeferred = deferred
 
-        val connection = object : ServiceConnection {
+        lateinit var connection: ServiceConnection
+        connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                if (activeConnection !== connection) return
                 if (binder == null || !binder.pingBinder()) {
                     val err = IllegalStateException("Service Shizuku connecté avec un binder invalide.")
-                    pendingServiceDeferred?.complete(Result.failure(err))
+                    deferred.complete(Result.failure(err))
                     return
                 }
                 val svc = IShell.Stub.asInterface(binder)
                 boundService = svc
-                pendingServiceDeferred?.complete(Result.success(svc))
+                deferred.complete(Result.success(svc))
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
-                boundService = null
-                val err = IllegalStateException("Service Shizuku déconnecté.")
-                pendingServiceDeferred?.complete(Result.failure(err))
+                if (activeConnection === connection) {
+                    clearCachedService()
+                }
+                if (!deferred.isCompleted) {
+                    val err = IllegalStateException("Service Shizuku déconnecté.")
+                    deferred.complete(Result.failure(err))
+                }
             }
         }
 
@@ -279,7 +369,9 @@ object ShizukuManager {
         val waited = withTimeoutOrNull(SERVICE_CONNECT_TIMEOUT_MS) {
             deferred.await()
         }
-        pendingServiceDeferred = null
+        if (pendingServiceDeferred === deferred) {
+            pendingServiceDeferred = null
+        }
 
         return when {
             waited == null -> {

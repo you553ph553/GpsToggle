@@ -39,8 +39,6 @@ data class GpsUiState(
     val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_RUNNING,
     val shizukuError: String? = null,
     val isMobileDataBusy: Boolean = false,
-    val diagnosticLog: String = "",
-    val isDiagnosticRunning: Boolean = false,
     val appearance: AppearanceSettings = AppearanceSettings(),
     val appVersionName: String = BuildConfig.VERSION_NAME,
     val updateState: UpdateCheckResult = UpdateCheckResult.Idle,
@@ -110,6 +108,11 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
                 refreshStatus()
             }
         }
+        viewModelScope.launch {
+            ConnectivityController.isMobileDataBusy.collectLatest { busy ->
+                _uiState.update { it.copy(isMobileDataBusy = busy) }
+            }
+        }
     }
 
     fun onTileZoomChanged(zoom: Float) {
@@ -162,14 +165,17 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun onWallpaperPicked(uri: Uri) {
         viewModelScope.launch {
-            val saved = withContext(Dispatchers.IO) {
+            val result = withContext(Dispatchers.IO) {
                 WallpaperStorage.saveWallpaperFromUri(appContext, uri)
             }
-            if (saved) {
-                AppearancePreferences.bumpWallpaperVersion(appContext, hasWallpaper = true)
-                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_wallpaper_updated))
-            } else {
-                _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_wallpaper_failed))
+            when (result) {
+                WallpaperSaveResult.Success -> {
+                    AppearancePreferences.bumpWallpaperVersion(appContext, hasWallpaper = true)
+                    _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_wallpaper_updated))
+                }
+                is WallpaperSaveResult.Error -> {
+                    _events.tryEmit(GpsUiEvent.ShowText(result.message))
+                }
             }
         }
     }
@@ -304,28 +310,25 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun onMobileDataClicked() {
-        if (_uiState.value.isMobileDataBusy) return
-        _uiState.update { it.copy(isMobileDataBusy = true) }
+        if (_uiState.value.isMobileDataBusy || ConnectivityController.isMobileDataBusy.value) return
         viewModelScope.launch {
-            try {
-                val result = ConnectivityController.toggleMobileDataViaShizuku(appContext)
-                refreshStatus()
-                when (result) {
-                    is MobileDataToggleResult.Success -> {
-                        val res = if (result.isEnabled) {
-                            R.string.snackbar_data_enabled
-                        } else {
-                            R.string.snackbar_data_disabled
-                        }
-                        _events.tryEmit(GpsUiEvent.ShowMessage(res))
+            val result = ConnectivityController.toggleMobileDataViaShizuku(appContext)
+            refreshStatus()
+            when (result) {
+                is MobileDataToggleResult.Success -> {
+                    val res = if (result.isEnabled) {
+                        R.string.snackbar_data_enabled
+                    } else {
+                        R.string.snackbar_data_disabled
                     }
-
-                    is MobileDataToggleResult.Error -> {
-                        _events.tryEmit(GpsUiEvent.ShowText(result.message))
-                    }
+                    _events.tryEmit(GpsUiEvent.ShowMessage(res))
                 }
-            } finally {
-                _uiState.update { it.copy(isMobileDataBusy = false) }
+
+                is MobileDataToggleResult.Error -> {
+                    _events.tryEmit(GpsUiEvent.ShowText(result.message))
+                }
+
+                MobileDataToggleResult.Busy -> Unit
             }
         }
     }
@@ -345,26 +348,6 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun onCommandCopied() {
         _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_command_copied))
-    }
-
-    fun onDiagnosticCopied() {
-        _events.tryEmit(GpsUiEvent.ShowMessage(R.string.snackbar_diagnostic_copied))
-    }
-
-    fun runMobileDataDiagnostic() {
-        if (_uiState.value.isDiagnosticRunning) return
-        _uiState.update { it.copy(isDiagnosticRunning = true, diagnosticLog = "") }
-        viewModelScope.launch {
-            try {
-                val finalLog = MobileDataDiagnostic.run(appContext) { partialLog ->
-                    _uiState.update { it.copy(diagnosticLog = partialLog) }
-                }
-                _uiState.update { it.copy(diagnosticLog = finalLog) }
-                refreshStatus()
-            } finally {
-                _uiState.update { it.copy(isDiagnosticRunning = false) }
-            }
-        }
     }
 
     fun emitMessage(textResId: Int) {
@@ -511,6 +494,7 @@ class GpsToggleViewModel(application: Application) : AndroidViewModel(applicatio
             connectivity = ConnectivityController.readStatus(appContext),
             shizukuStatus = ShizukuManager.refreshStatus(),
             shizukuError = ShizukuManager.lastError.value,
+            isMobileDataBusy = ConnectivityController.isMobileDataBusy.value,
             appearance = AppearancePreferences.getCurrentSettings(appContext),
             appVersionName = BuildConfig.VERSION_NAME,
         )

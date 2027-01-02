@@ -44,6 +44,9 @@ enum class CarTileId {
     WIFI,
     BLUETOOTH,
     MOBILE_DATA,
+    companion object {
+        private const val SHIZUKU_CLIENT_ID = "car_session"
+    }
 }
 
 enum class CarLayoutMode {
@@ -112,6 +115,7 @@ class CarSurfaceRenderer(
     private var observerJob: Job? = null
     private var shizukuObserverJob: Job? = null
     private var dataRefreshObserverJob: Job? = null
+    private var dataBusyObserverJob: Job? = null
     private var locationObserver: ContentObserver? = null
     private var stateReceiver: BroadcastReceiver? = null
 
@@ -137,10 +141,12 @@ class CarSurfaceRenderer(
             carContext.getCarService(AppManager::class.java).setSurfaceCallback(this)
         } catch (_: Exception) {
         }
+        ShizukuManager.retainClient(SHIZUKU_CLIENT_ID, carContext)
         startAppearanceObservation()
     }
 
     override fun onStart(owner: LifecycleOwner) {
+        ShizukuManager.prewarm(carContext)
         registerSystemObservers()
         drawSurface()
         scheduleNextClockTick()
@@ -155,7 +161,9 @@ class CarSurfaceRenderer(
         observerJob?.cancel()
         shizukuObserverJob?.cancel()
         dataRefreshObserverJob?.cancel()
+        dataBusyObserverJob?.cancel()
         scope.cancel()
+        ShizukuManager.releaseClient(SHIZUKU_CLIENT_ID)
         surfaceContainer = null
         hitZones = emptyMap()
     }
@@ -196,6 +204,14 @@ class CarSurfaceRenderer(
                 y >= zone.rect.top - hitPadding &&
                 y <= zone.rect.bottom + hitPadding
         } ?: return
+
+        if (hitEntry.key == CarTileId.MOBILE_DATA && ConnectivityController.isMobileDataBusy.value) {
+            return
+        }
+
+        if (hitEntry.key == CarTileId.MOBILE_DATA && ConnectivityController.isMobileDataBusy.value) {
+            return
+        }
 
         pressedTileId = hitEntry.key
         drawSurface()
@@ -240,14 +256,15 @@ class CarSurfaceRenderer(
     }
 
     private fun handleMobileDataToggle() {
+        if (ConnectivityController.isMobileDataBusy.value) return
         scope.launch {
             val result = ConnectivityController.toggleMobileDataViaShizuku(carContext)
-            LocationController.requestTileUpdate(carContext)
             val message = when (result) {
                 is MobileDataToggleResult.Success -> carContext.getString(
                     if (result.isEnabled) R.string.snackbar_data_enabled else R.string.snackbar_data_disabled
                 )
                 is MobileDataToggleResult.Error -> result.message
+                MobileDataToggleResult.Busy -> return@launch
             }
             CarToast.makeText(carContext, message, CarToast.LENGTH_SHORT).show()
             drawSurface()
@@ -304,6 +321,12 @@ class CarSurfaceRenderer(
         dataRefreshObserverJob?.cancel()
         dataRefreshObserverJob = scope.launch {
             ConnectivityController.mobileDataRefreshTick.collectLatest {
+                drawSurface()
+            }
+        }
+        dataBusyObserverJob?.cancel()
+        dataBusyObserverJob = scope.launch {
+            ConnectivityController.isMobileDataBusy.collectLatest {
                 drawSurface()
             }
         }
@@ -582,9 +605,11 @@ class CarSurfaceRenderer(
         )
 
         val shizukuStatus = ShizukuManager.refreshStatus()
+        val isDataBusy = ConnectivityController.isMobileDataBusy.value
         val dataWarning = conn.isMobileDataAvailable && shizukuStatus != ShizukuStatus.READY
         val dataActive = conn.isMobileDataEnabled || conn.mobileDataPhase == TogglePhase.TURNING_ON
         val dataState = when {
+            isDataBusy -> carContext.getString(R.string.badge_in_progress)
             dataWarning -> carContext.getString(R.string.badge_shizuku)
             conn.mobileDataPhase == TogglePhase.ON -> carContext.getString(R.string.badge_on)
             conn.mobileDataPhase == TogglePhase.OFF -> carContext.getString(R.string.badge_off)
@@ -776,5 +801,9 @@ class CarSurfaceRenderer(
             }
             stateReceiver = null
         }
+    }
+
+    companion object {
+        private const val SHIZUKU_CLIENT_ID = "car_session"
     }
 }

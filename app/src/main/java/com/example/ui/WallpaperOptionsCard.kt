@@ -1,5 +1,7 @@
 package com.example.ui
 
+import android.content.ActivityNotFoundException
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -56,6 +58,7 @@ fun WallpaperOptionsCard(
     onWallpaperRemove: () -> Unit,
     onWallpaperDimChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    onWallpaperError: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val pickerLauncher = rememberLauncherForActivityResult(
@@ -63,6 +66,37 @@ fun WallpaperOptionsCard(
     ) { uri ->
         if (uri != null) {
             onWallpaperPicked(uri)
+        }
+    }
+    val fallbackPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            onWallpaperPicked(uri)
+        }
+    }
+    val launchImagePicker: () -> Unit = {
+        val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        try {
+            pickerLauncher.launch(request)
+        } catch (_: ActivityNotFoundException) {
+            try {
+                fallbackPickerLauncher.launch("image/*")
+            } catch (_: Throwable) {
+                onWallpaperError?.invoke(context.getString(R.string.snackbar_wallpaper_failed))
+            }
+        } catch (_: SecurityException) {
+            try {
+                fallbackPickerLauncher.launch("image/*")
+            } catch (_: Throwable) {
+                onWallpaperError?.invoke(context.getString(R.string.snackbar_wallpaper_failed))
+            }
+        } catch (_: IllegalStateException) {
+            try {
+                fallbackPickerLauncher.launch("image/*")
+            } catch (_: Throwable) {
+                onWallpaperError?.invoke(context.getString(R.string.snackbar_wallpaper_failed))
+            }
         }
     }
 
@@ -156,11 +190,7 @@ fun WallpaperOptionsCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Button(
-                        onClick = {
-                            pickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
-                        },
+                        onClick = launchImagePicker,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("wallpaper_choose_button"),

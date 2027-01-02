@@ -30,8 +30,8 @@ class GpsToggleRobolectricTest {
         assertEquals("com.youssef.gpstoggle", app.packageName)
         assertEquals(28, app.applicationInfo.targetSdkVersion)
         assertEquals(26, app.applicationInfo.minSdkVersion)
-        assertEquals("2.8", BuildConfig.VERSION_NAME)
-        assertEquals(28, BuildConfig.VERSION_CODE)
+        assertEquals("3.2", BuildConfig.VERSION_NAME)
+        assertEquals(32, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -305,15 +305,71 @@ class GpsToggleRobolectricTest {
     }
 
     @Test
-    fun `diagnostic response parser formats exit code and output`() {
-        assertEquals(
-            "code de sortie = 0, sortie texte = (vide)",
-            MobileDataDiagnostic.describeShellResponse("OK:0"),
+    fun `mobile data polling stops early when target reached and respects max wait`() = kotlinx.coroutines.test.runTest {
+        var readsEarly = 0
+        val earlyResult = ConnectivityController.pollForMobileDataState(
+            targetEnabled = true,
+            intervalMs = 200L,
+            maxWaitMs = 5_000L,
+            readState = {
+                readsEarly += 1
+                readsEarly >= 3
+            },
         )
-        assertEquals(
-            "code de sortie = 1, sortie texte = \"SecurityException: denied\"",
-            MobileDataDiagnostic.describeShellResponse("ERR:1:SecurityException: denied"),
+        assertEquals(true, earlyResult)
+        assertEquals(3, readsEarly)
+
+        var readsImmediate = 0
+        val immediateResult = ConnectivityController.pollForMobileDataState(
+            targetEnabled = false,
+            intervalMs = 200L,
+            maxWaitMs = 5_000L,
+            readState = {
+                readsImmediate += 1
+                false
+            },
         )
+        assertEquals(false, immediateResult)
+        assertEquals(1, readsImmediate)
+
+        var readsTimeout = 0
+        val timeoutResult = ConnectivityController.pollForMobileDataState(
+            targetEnabled = true,
+            intervalMs = 200L,
+            maxWaitMs = 5_000L,
+            readState = {
+                readsTimeout += 1
+                false
+            },
+        )
+        assertEquals(false, timeoutResult)
+        // 1 initial read + 25 interval reads (5000ms / 200ms)
+        assertEquals(26, readsTimeout)
+    }
+
+    @Test
+    fun `wallpaper storage saves valid local file once and reports errors cleanly`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val missingFile = java.io.File(app.cacheDir, "does_not_exist.jpg")
+        val missingResult = WallpaperStorage.saveWallpaperFromUri(app, android.net.Uri.fromFile(missingFile))
+        assertTrue(missingResult is WallpaperSaveResult.Error)
+
+        val validFile = java.io.File(app.cacheDir, "test_wallpaper.png")
+        val bmp = android.graphics.Bitmap.createBitmap(120, 80, android.graphics.Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(android.graphics.Color.CYAN)
+        java.io.FileOutputStream(validFile).use { out ->
+            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        }
+        bmp.recycle()
+
+        try {
+            val savedResult = WallpaperStorage.saveWallpaperFromUri(app, android.net.Uri.fromFile(validFile))
+            assertTrue(savedResult is WallpaperSaveResult.Success)
+            assertTrue(WallpaperStorage.hasWallpaper(app))
+        } finally {
+            validFile.delete()
+            WallpaperStorage.deleteWallpaper(app)
+        }
     }
 
     @Test

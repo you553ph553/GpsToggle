@@ -7,13 +7,23 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.io.IOException
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+sealed interface WallpaperSaveResult {
+    data object Success : WallpaperSaveResult
+    data class Error(val message: String) : WallpaperSaveResult
+}
+
 /**
  * Stores a user-picked wallpaper inside internal app storage (zero storage permissions needed
- * because selection uses Android's Photo Picker). Downscales images to avoid OOM on car displays.
+ * because selection uses Android's Photo Picker with a GetContent fallback).
+ * Copies the source URI once to a seekable local temp file before reading EXIF/decoding
+ * to avoid multi-open failures on cloud-backed and Photo Picker URIs.
  */
 object WallpaperStorage {
 
@@ -36,57 +46,102 @@ object WallpaperStorage {
     }
 
     /**
-     * Reads, rotates (EXIF), downscales, and persists the image from [sourceUri].
-     * Returns true on success.
+     * Copies [sourceUri] once, applies EXIF orientation, downscales safely, and persists
+     * the resulting JPEG atomically in app-internal storage.
      */
-    fun saveWallpaperFromUri(context: Context, sourceUri: Uri): Boolean {
+    fun saveWallpaperFromUri(context: Context, sourceUri: Uri): WallpaperSaveResult {
         val appContext = context.applicationContext
-        val resolver = appContext.contentResolver
+        var tempInput: File? = null
+        var tempOutput: File? = null
+        var decoded: Bitmap? = null
+        var oriented: Bitmap? = null
+        var finalBitmap: Bitmap? = null
+
         return try {
+            val cacheDir = appContext.cacheDir.apply { if (!exists()) mkdirs() }
+            val inputFile = File.createTempFile("wallpaper_src_", ".tmp", cacheDir)
+            tempInput = inputFile
+
+            val bytesCopied = copyUriToFile(appContext, sourceUri, inputFile)
+            if (bytesCopied <= 0L) {
+                return WallpaperSaveResult.Error("L'image sélectionnée est vide ou illisible.")
+            }
+
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(sourceUri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, bounds)
-            } ?: return false
+            BitmapFactory.decodeFile(inputFile.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return WallpaperSaveResult.Error("Format d'image non pris en charge.")
+            }
 
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+            val baseSample = computeInSampleSize(bounds.outWidth, bounds.outHeight, MAX_EDGE_PX)
+            decoded = decodeWithOomRetry(inputFile.absolutePath, baseSample)
+                ?: return WallpaperSaveResult.Error("Impossible de décoder cette image.")
 
-            val sampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, MAX_EDGE_PX)
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            val decoded = resolver.openInputStream(sourceUri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return false
-
-            val rotationDegrees = readExifRotationDegrees(appContext, sourceUri)
-            val oriented = if (rotationDegrees != 0f) {
-                val matrix = Matrix().apply { postRotate(rotationDegrees) }
-                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true).also {
-                    if (it !== decoded) decoded.recycle()
-                }
+            val exifMatrix = readExifTransformMatrix(inputFile.absolutePath)
+            oriented = if (exifMatrix != null) {
+                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, exifMatrix, true)
             } else {
                 decoded
             }
 
-            val finalBitmap = scaleDownIfNeeded(oriented, MAX_EDGE_PX)
-            val target = wallpaperFile(appContext)
-            val temp = File(appContext.filesDir, "$WALLPAPER_FILE_NAME.tmp")
-            FileOutputStream(temp).use { out ->
+            finalBitmap = scaleDownIfNeeded(oriented, MAX_EDGE_PX)
+
+            val filesDir = appContext.filesDir.apply { if (!exists()) mkdirs() }
+            val outFile = File(filesDir, "$WALLPAPER_FILE_NAME.tmp")
+            tempOutput = outFile
+            FileOutputStream(outFile).use { out ->
                 if (!finalBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)) {
-                    finalBitmap.recycle()
-                    temp.delete()
-                    return false
+                    return WallpaperSaveResult.Error("Échec de l'enregistrement de l'image.")
                 }
+                out.flush()
             }
-            if (target.exists()) target.delete()
-            val moved = temp.renameTo(target)
-            if (!moved) {
-                temp.copyTo(target, overwrite = true)
-                temp.delete()
+
+            if (!outFile.exists() || outFile.length() <= 0L) {
+                return WallpaperSaveResult.Error("Fichier de fond d'écran vide après compression.")
             }
-            finalBitmap.recycle()
+
+            val target = wallpaperFile(appContext)
+            if (target.exists() && !target.delete()) {
+                // Fallback overwrite if delete fails on a specific filesystem state.
+                outFile.copyTo(target, overwrite = true)
+                outFile.delete()
+            } else if (!outFile.renameTo(target)) {
+                outFile.copyTo(target, overwrite = true)
+                outFile.delete()
+            }
+            tempOutput = null
+
             clearCache()
-            true
-        } catch (_: Exception) {
-            false
+            WallpaperSaveResult.Success
+        } catch (e: SecurityException) {
+            WallpaperSaveResult.Error("Accès refusé à cette image : ${formatThrowable(e)}")
+        } catch (e: FileNotFoundException) {
+            WallpaperSaveResult.Error("Image introuvable : ${formatThrowable(e)}")
+        } catch (_: OutOfMemoryError) {
+            WallpaperSaveResult.Error("Mémoire insuffisante pour charger cette image.")
+        } catch (e: IOException) {
+            WallpaperSaveResult.Error("Erreur de lecture de l'image : ${formatThrowable(e)}")
+        } catch (t: Throwable) {
+            WallpaperSaveResult.Error("Erreur lors du chargement : ${formatThrowable(t)}")
+        } finally {
+            // Recycle only transient working bitmaps (never the cached UI/car bitmap).
+            if (finalBitmap != null && finalBitmap !== oriented && finalBitmap !== decoded) {
+                finalBitmap.recycle()
+            }
+            if (oriented != null && oriented !== decoded) {
+                oriented.recycle()
+            }
+            if (decoded != null) {
+                decoded.recycle()
+            }
+            try {
+                tempOutput?.delete()
+            } catch (_: Throwable) {
+            }
+            try {
+                tempInput?.delete()
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -120,8 +175,11 @@ object WallpaperStorage {
                 return null
             }
             val bmp = try {
-                BitmapFactory.decodeFile(file.absolutePath)
-            } catch (_: Exception) {
+                val opts = BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                BitmapFactory.decodeFile(file.absolutePath, opts)
+            } catch (_: Throwable) {
                 null
             }
             cachedBitmap = bmp
@@ -146,30 +204,78 @@ object WallpaperStorage {
         return sample
     }
 
+    private fun copyUriToFile(context: Context, sourceUri: Uri, destination: File): Long {
+        val resolver = context.contentResolver
+        resolver.openInputStream(sourceUri)?.use { input ->
+            FileOutputStream(destination).use { output ->
+                return input.copyTo(output)
+            }
+        }
+        resolver.openFileDescriptor(sourceUri, "r")?.use { pfd ->
+            FileInputStream(pfd.fileDescriptor).use { input ->
+                FileOutputStream(destination).use { output ->
+                    return input.copyTo(output)
+                }
+            }
+        }
+        throw FileNotFoundException("Flux indisponible pour l'URI sélectionnée.")
+    }
+
+    private fun decodeWithOomRetry(path: String, initialSampleSize: Int): Bitmap? {
+        var sampleSize = initialSampleSize.coerceAtLeast(1)
+        repeat(2) { attempt ->
+            try {
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                return BitmapFactory.decodeFile(path, opts)
+            } catch (oom: OutOfMemoryError) {
+                if (attempt == 1) throw oom
+                sampleSize *= 2
+            }
+        }
+        return null
+    }
+
     private fun scaleDownIfNeeded(bitmap: Bitmap, maxEdge: Int): Bitmap {
         val longest = max(bitmap.width, bitmap.height)
         if (longest <= maxEdge) return bitmap
         val ratio = maxEdge.toFloat() / longest.toFloat()
         val newW = (bitmap.width * ratio).roundToInt().coerceAtLeast(1)
         val newH = (bitmap.height * ratio).roundToInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(bitmap, newW, newH, true).also {
-            if (it !== bitmap) bitmap.recycle()
+        return Bitmap.createScaledBitmap(bitmap, newW, newH, true)
+    }
+
+    private fun readExifTransformMatrix(filePath: String): Matrix? {
+        return try {
+            val exif = ExifInterface(filePath)
+            val orientation = exif.getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> Matrix().apply { postRotate(90f) }
+                ExifInterface.ORIENTATION_ROTATE_180 -> Matrix().apply { postRotate(180f) }
+                ExifInterface.ORIENTATION_ROTATE_270 -> Matrix().apply { postRotate(270f) }
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> Matrix().apply { postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> Matrix().apply { postScale(1f, -1f) }
+                ExifInterface.ORIENTATION_TRANSPOSE -> Matrix().apply {
+                    postRotate(90f)
+                    postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> Matrix().apply {
+                    postRotate(-90f)
+                    postScale(-1f, 1f)
+                }
+                else -> null
+            }
+        } catch (_: Throwable) {
+            null
         }
     }
 
-    private fun readExifRotationDegrees(context: Context, uri: Uri): Float {
-        return try {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                val exif = ExifInterface(input)
-                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-            } ?: 0f
-        } catch (_: Exception) {
-            0f
-        }
+    private fun formatThrowable(t: Throwable): String {
+        return t.message?.takeIf { it.isNotBlank() } ?: t::class.java.simpleName
     }
 }

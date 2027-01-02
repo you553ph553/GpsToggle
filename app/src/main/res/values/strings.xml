@@ -25,6 +25,8 @@
     <string name="badge_adb">ADB</string>
     <string name="badge_shizuku">SHZ</string>
     <string name="badge_turning">…</string>
+    <string name="badge_in_progress">En cours</string>
+    <string name="badge_in_progress">En cours</string>
     <string name="toggle_bt_content_desc">Basculer le Bluetooth</string>
     <string name="toggle_wifi_content_desc">Basculer le Wi-Fi</string>
     <string name="toggle_data_content_desc">Basculer les données mobiles</string>
@@ -66,14 +68,6 @@
     <string name="shizuku_desc_not_authorized">Autorisez AAToggles dans Shizuku pour piloter les données mobiles.</string>
     <string name="shizuku_desc_ready">Service Shizuku connecté pour basculer les données mobiles.</string>
     <string name="shizuku_action_authorize">Autoriser</string>
-
-    <string name="diagnostic_card_title">Diagnostic</string>
-    <string name="diagnostic_card_desc">Teste la liaison Shizuku/ShellService et inverse l\'état réel des données mobiles.</string>
-    <string name="diagnostic_action_test">Tester les données</string>
-    <string name="diagnostic_action_testing">Test en cours…</string>
-    <string name="diagnostic_action_copy">Copier</string>
-    <string name="diagnostic_placeholder">Appuyez sur « Tester les données » pour afficher chaque étape.</string>
-    <string name="snackbar_diagnostic_copied">Journal de diagnostic copié.</string>
 
     <string name="section_connectivity">Connectivité</string>
     <string name="section_appearance">Apparence et affichage</string>

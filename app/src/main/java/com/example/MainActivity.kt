@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         UpdateNotificationManager.ensureChannel(this)
         UpdateCheckWorker.schedulePeriodicCheck(this)
         handleUpdateIntent(intent)
-        ShizukuManager.registerListeners()
+        ShizukuManager.retainClient(CLIENT_ID, this)
         viewModel.refreshStatus()
         enableEdgeToEdge()
         setContent {
@@ -30,13 +30,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        ShizukuManager.prewarm(this)
         viewModel.refreshStatus()
     }
 
     override fun onDestroy() {
-        ShizukuManager.unregisterListeners()
-        ShizukuManager.unbind()
+        ShizukuManager.releaseClient(CLIENT_ID)
         super.onDestroy()
+    }
+
+    companion object {
+        private const val CLIENT_ID = "main_activity"
     }
 
     override fun onNewIntent(intent: Intent) {
