@@ -11,6 +11,7 @@ enum class ClockStyle {
 }
 
 enum class ClockFace {
+    MOTO_OVERLAP,
     MOTO_LAYERED,
     MOTO_RING,
     MOTO_POSTER,
@@ -19,6 +20,7 @@ enum class ClockFace {
 }
 
 enum class ClockColorTheme {
+    SKY,
     DYNAMIC,
     OCEAN,
     CORAL,
@@ -56,16 +58,16 @@ enum class ClockShape {
 
 data class AppearanceSettings(
     val tileZoom: Float = AppearancePreferences.DEFAULT_ZOOM,
-    val clockStyle: ClockStyle = ClockStyle.DIGITAL,
-    val clockFace: ClockFace = ClockFace.MOTO_LAYERED,
-    val clockColorTheme: ClockColorTheme = ClockColorTheme.DYNAMIC,
+    val clockStyle: ClockStyle = ClockStyle.ANALOG,
+    val clockFace: ClockFace = ClockFace.MOTO_OVERLAP,
+    val clockColorTheme: ClockColorTheme = ClockColorTheme.SKY,
     val clockAnalogHands: ClockAnalogHands = ClockAnalogHands.CAPSULE,
     val clockTimeFormat: ClockTimeFormat = ClockTimeFormat.AUTO,
     val clockDigitalLayout: ClockDigitalLayout = ClockDigitalLayout.AUTO,
-    val clockShowDate: Boolean = true,
+    val clockShowDate: Boolean = false,
     val clockShape: ClockShape = ClockShape.SQUIRCLE,
     val clockShowSeconds: Boolean = false,
-    val clockShowNumerals: Boolean = true,
+    val clockShowNumerals: Boolean = false,
     val clockOpacity: Float = AppearancePreferences.DEFAULT_CLOCK_OPACITY,
     val wallpaperVersion: Long = 0L,
     val wallpaperDim: Float = AppearancePreferences.DEFAULT_WALLPAPER_DIM,
@@ -239,13 +241,13 @@ object AppearancePreferences {
             val savedZoom = prefs.getFloat(KEY_TILE_ZOOM, DEFAULT_ZOOM).coerceIn(MIN_ZOOM, MAX_ZOOM)
             val savedStyle = prefs.getString(KEY_CLOCK_STYLE, null)
                 ?.let { raw -> ClockStyle.entries.firstOrNull { it.name == raw } }
-                ?: ClockStyle.DIGITAL
+                ?: ClockStyle.ANALOG
             val savedFace = prefs.getString(KEY_CLOCK_FACE, null)
                 ?.let { raw -> ClockFace.entries.firstOrNull { it.name == raw } }
-                ?: ClockFace.MOTO_LAYERED
+                ?: ClockFace.MOTO_OVERLAP
             val savedColorTheme = prefs.getString(KEY_CLOCK_COLOR_THEME, null)
                 ?.let { raw -> ClockColorTheme.entries.firstOrNull { it.name == raw } }
-                ?: ClockColorTheme.DYNAMIC
+                ?: ClockColorTheme.SKY
             val savedAnalogHands = prefs.getString(KEY_CLOCK_ANALOG_HANDS, null)
                 ?.let { raw -> ClockAnalogHands.entries.firstOrNull { it.name == raw } }
                 ?: ClockAnalogHands.CAPSULE
@@ -255,12 +257,12 @@ object AppearancePreferences {
             val savedLayout = prefs.getString(KEY_CLOCK_LAYOUT, null)
                 ?.let { raw -> ClockDigitalLayout.entries.firstOrNull { it.name == raw } }
                 ?: ClockDigitalLayout.AUTO
-            val savedShowDate = prefs.getBoolean(KEY_CLOCK_SHOW_DATE, true)
+            val savedShowDate = prefs.getBoolean(KEY_CLOCK_SHOW_DATE, false)
             val savedShape = prefs.getString(KEY_CLOCK_SHAPE, null)
                 ?.let { raw -> ClockShape.entries.firstOrNull { it.name == raw } }
                 ?: ClockShape.SQUIRCLE
             val savedShowSeconds = prefs.getBoolean(KEY_CLOCK_SHOW_SECONDS, false)
-            val savedShowNumerals = prefs.getBoolean(KEY_CLOCK_SHOW_NUMERALS, true)
+            val savedShowNumerals = prefs.getBoolean(KEY_CLOCK_SHOW_NUMERALS, false)
             val savedOpacity = prefs.getFloat(KEY_CLOCK_OPACITY, DEFAULT_CLOCK_OPACITY)
                 .coerceIn(MIN_CLOCK_OPACITY, MAX_CLOCK_OPACITY)
             val savedDim = prefs.getFloat(KEY_WALLPAPER_DIM, DEFAULT_WALLPAPER_DIM)

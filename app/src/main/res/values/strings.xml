@@ -97,12 +97,14 @@
 
     <string name="section_clock">Horloge Android Auto</string>
     <string name="clock_face_title">Cadran</string>
+    <string name="clock_face_moto_overlap">Moto Duo</string>
     <string name="clock_face_moto_layered">Moto Empilé</string>
     <string name="clock_face_moto_ring">Anneau</string>
     <string name="clock_face_moto_poster">Poster</string>
     <string name="clock_face_glass">Verre</string>
     <string name="clock_face_minimal">Minimal</string>
     <string name="clock_color_title">Couleurs</string>
+    <string name="clock_color_sky">Ciel</string>
     <string name="clock_color_dynamic">Dynamique</string>
     <string name="clock_color_ocean">Océan</string>
     <string name="clock_color_coral">Corail</string>

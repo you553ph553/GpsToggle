@@ -167,16 +167,16 @@ class GpsToggleRobolectricTest {
         assertEquals(1, WallpaperStorage.computeInSampleSize(1920, 1080, 1920))
 
         // Restore defaults
-        AppearancePreferences.setClockStyle(app, ClockStyle.DIGITAL)
-        AppearancePreferences.setClockFace(app, ClockFace.MOTO_LAYERED)
-        AppearancePreferences.setClockColorTheme(app, ClockColorTheme.DYNAMIC)
+        AppearancePreferences.setClockStyle(app, ClockStyle.ANALOG)
+        AppearancePreferences.setClockFace(app, ClockFace.MOTO_OVERLAP)
+        AppearancePreferences.setClockColorTheme(app, ClockColorTheme.SKY)
         AppearancePreferences.setClockAnalogHands(app, ClockAnalogHands.CAPSULE)
         AppearancePreferences.setClockTimeFormat(app, ClockTimeFormat.AUTO)
         AppearancePreferences.setClockDigitalLayout(app, ClockDigitalLayout.AUTO)
         AppearancePreferences.setClockShape(app, ClockShape.SQUIRCLE)
-        AppearancePreferences.setClockShowDate(app, true)
+        AppearancePreferences.setClockShowDate(app, false)
         AppearancePreferences.setClockShowSeconds(app, false)
-        AppearancePreferences.setClockShowNumerals(app, true)
+        AppearancePreferences.setClockShowNumerals(app, false)
         AppearancePreferences.setClockOpacity(app, AppearancePreferences.DEFAULT_CLOCK_OPACITY)
         AppearancePreferences.setWallpaperDim(app, AppearancePreferences.DEFAULT_WALLPAPER_DIM)
     }

@@ -100,6 +100,21 @@ internal object MotoClockRenderer {
             opacity = settings.clockOpacity,
         )
 
+        if (settings.clockFace == ClockFace.MOTO_OVERLAP) {
+            drawMotoOverlapClock(
+                canvas = canvas,
+                rect = rect,
+                cal = cal,
+                hourText = hourText,
+                minuteText = minuteText,
+                dateParts = dateParts,
+                settings = settings,
+                colors = clockColors,
+                displayTypeface = displayTypeface,
+            )
+            return
+        }
+
         val isMinimal = settings.clockFace == ClockFace.MINIMAL
         val isRing = settings.clockFace == ClockFace.MOTO_RING
         val isPoster = settings.clockFace == ClockFace.MOTO_POSTER
@@ -923,5 +938,172 @@ internal object MotoClockRenderer {
         val outerR = (dialRadius * 0.072f).coerceIn(4.5f, 13f)
         canvas.drawCircle(cx, cy, outerR, pivotOuter)
         canvas.drawCircle(cx, cy, outerR * 0.42f, pivotInner)
+    }
+
+    /**
+     * Exact reproduction of the user's reference Moto clock:
+     * - Back shape: flat rounded rectangle (bottom-right) in soft sky accent.
+     * - Front shape: flat solid circle (top-left) overlapping the rectangle's corner.
+     * - Hour hand: thick flat rounded capsule drawn underneath.
+     * - Minute hand: sleeker darker flat rounded capsule drawn directly on top, no center pin.
+     * Zero strokes, zero gradients, zero ticks, zero clutter.
+     */
+    private fun drawMotoOverlapClock(
+        canvas: Canvas,
+        rect: RectF,
+        cal: Calendar,
+        hourText: String,
+        minuteText: String,
+        dateParts: MotoDateParts,
+        settings: AppearanceSettings,
+        colors: ClockColorsArgb,
+        displayTypeface: Typeface,
+    ) {
+        val ratio = MotoOverlapGeometry.ASPECT_HEIGHT_PER_WIDTH
+        val compW = min(rect.width(), rect.height() / ratio)
+        val compH = compW * ratio
+        val ox = rect.centerX() - compW / 2f
+        val oy = rect.centerY() - compH / 2f
+
+        // 1. Back rounded rectangle (bottom-right)
+        val backRect = RectF(
+            ox + compW * MotoOverlapGeometry.BACK_LEFT_RATIO,
+            oy + compW * MotoOverlapGeometry.BACK_TOP_RATIO,
+            ox + compW * MotoOverlapGeometry.BACK_RIGHT_RATIO,
+            oy + compW * MotoOverlapGeometry.BACK_BOTTOM_RATIO,
+        )
+        val backCorner = compW * MotoOverlapGeometry.BACK_CORNER_RATIO
+        val backPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.overlapBackRectBg
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(backRect, backCorner, backCorner, backPaint)
+
+        // 2. Front circle (top-left), overlapping the top-left corner of the rounded rectangle
+        val cx = ox + compW * MotoOverlapGeometry.CIRCLE_CX_RATIO
+        val cy = oy + compW * MotoOverlapGeometry.CIRCLE_CY_RATIO
+        val circleR = compW * MotoOverlapGeometry.CIRCLE_R_RATIO
+        val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.overlapCircleBg
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx, cy, circleR, circlePaint)
+
+        if (settings.clockStyle == ClockStyle.ANALOG) {
+            val seconds = cal.get(Calendar.SECOND)
+            val minutes = cal.get(Calendar.MINUTE) + seconds / 60f
+            val hours = (cal.get(Calendar.HOUR) % 12) + minutes / 60f
+
+            // Hour hand FIRST (underneath), thick rounded capsule
+            val hourAngle = (hours * 30.0 - 90.0) * PI / 180.0
+            val hourPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.overlapHourHand
+                strokeWidth = circleR * MotoOverlapGeometry.HOUR_HAND_STROKE_RATIO
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(
+                cx,
+                cy,
+                cx + circleR * MotoOverlapGeometry.HOUR_HAND_LEN_RATIO * cos(hourAngle).toFloat(),
+                cy + circleR * MotoOverlapGeometry.HOUR_HAND_LEN_RATIO * sin(hourAngle).toFloat(),
+                hourPaint,
+            )
+
+            // Minute hand SECOND (directly on top), sleeker darker rounded capsule, NO pivot dot
+            val minuteAngle = (minutes * 6.0 - 90.0) * PI / 180.0
+            val minutePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.overlapMinuteHand
+                strokeWidth = circleR * MotoOverlapGeometry.MINUTE_HAND_STROKE_RATIO
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(
+                cx,
+                cy,
+                cx + circleR * MotoOverlapGeometry.MINUTE_HAND_LEN_RATIO * cos(minuteAngle).toFloat(),
+                cy + circleR * MotoOverlapGeometry.MINUTE_HAND_LEN_RATIO * sin(minuteAngle).toFloat(),
+                minutePaint,
+            )
+
+            // Optional thin second hand (only when user enables it)
+            if (settings.clockShowSeconds) {
+                val secAngle = (seconds * 6.0 - 90.0) * PI / 180.0
+                val secPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = colors.secondaryAccent
+                    strokeWidth = (circleR * MotoOverlapGeometry.SECOND_HAND_STROKE_RATIO).coerceAtLeast(2f)
+                    strokeCap = Paint.Cap.ROUND
+                }
+                canvas.drawLine(
+                    cx - circleR * MotoOverlapGeometry.SECOND_HAND_TAIL_RATIO * cos(secAngle).toFloat(),
+                    cy - circleR * MotoOverlapGeometry.SECOND_HAND_TAIL_RATIO * sin(secAngle).toFloat(),
+                    cx + circleR * MotoOverlapGeometry.SECOND_HAND_LEN_RATIO * cos(secAngle).toFloat(),
+                    cy + circleR * MotoOverlapGeometry.SECOND_HAND_LEN_RATIO * sin(secAngle).toFloat(),
+                    secPaint,
+                )
+            }
+
+            // Optional clean date placed inside the empty bottom-right area of the back rectangle
+            if (settings.clockShowDate) {
+                val dateLabel = "${dateParts.weekday} ${dateParts.dayNumber}"
+                val dateSize = (backRect.height() * 0.145f).coerceIn(12f, 28f)
+                val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = colors.overlapMinuteHand
+                    textSize = dateSize
+                    typeface = displayTypeface
+                    textAlign = Paint.Align.RIGHT
+                    letterSpacing = 0.04f
+                }
+                val rightX = backRect.right - backRect.width() * 0.09f
+                val baselineY = backRect.bottom - backRect.height() * 0.13f
+                canvas.drawText(dateLabel, rightX, baselineY, datePaint)
+            }
+        } else {
+            // Digital variant keeping the exact overlapping circle + rounded rectangle silhouette
+            var hourSize = circleR * 1.02f
+            val hourPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.overlapMinuteHand
+                textSize = hourSize
+                typeface = displayTypeface
+                textAlign = Paint.Align.CENTER
+                letterSpacing = -0.045f
+            }
+            val maxHourW = circleR * 1.48f
+            val hw = hourPaint.measureText(hourText)
+            if (hw > maxHourW && hw > 0f) {
+                hourSize *= maxHourW / hw
+                hourPaint.textSize = hourSize
+            }
+            val hourBaseline = cy - (hourPaint.ascent() + hourPaint.descent()) / 2f
+            canvas.drawText(hourText, cx, hourBaseline, hourPaint)
+
+            // Minutes anchored in the open bottom-right quadrant of the back rectangle
+            val minSize = (backRect.height() * 0.38f).coerceIn(22f, circleR * 0.88f)
+            val minPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.overlapMinuteHand
+                textSize = minSize
+                typeface = displayTypeface
+                textAlign = Paint.Align.RIGHT
+                letterSpacing = -0.04f
+            }
+            val minRight = backRect.right - backRect.width() * 0.09f
+            val minBottom = if (settings.clockShowDate) {
+                backRect.bottom - backRect.height() * 0.28f
+            } else {
+                backRect.bottom - backRect.height() * 0.13f
+            }
+            canvas.drawText(minuteText, minRight, minBottom, minPaint)
+
+            if (settings.clockShowDate) {
+                val dateLabel = "${dateParts.weekday} ${dateParts.dayNumber}"
+                val dateSize = (backRect.height() * 0.13f).coerceIn(11f, 24f)
+                val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(colors.overlapMinuteHand, 210)
+                    textSize = dateSize
+                    typeface = displayTypeface
+                    textAlign = Paint.Align.RIGHT
+                    letterSpacing = 0.04f
+                }
+                canvas.drawText(dateLabel, minRight, backRect.bottom - backRect.height() * 0.10f, datePaint)
+            }
+        }
     }
 }

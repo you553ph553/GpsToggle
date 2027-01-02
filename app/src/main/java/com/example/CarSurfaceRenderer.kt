@@ -445,10 +445,12 @@ class CarSurfaceRenderer(
 
         val clockCenterX = if (isWide) safeRect.left + slotW + slotW / 2f else safeRect.centerX()
         val clockCenterY = if (isWide) safeRect.centerY() else safeRect.top + slotH + slotH / 2f
-        val needsSquare = currentAppearance.clockStyle == ClockStyle.ANALOG ||
-            currentAppearance.clockShape == ClockShape.CIRCLE ||
-            currentAppearance.clockShape == ClockShape.COOKIE ||
-            currentAppearance.clockShape == ClockShape.CLOVER
+        val needsSquare = currentAppearance.clockFace != ClockFace.MOTO_OVERLAP && (
+            currentAppearance.clockStyle == ClockStyle.ANALOG ||
+                currentAppearance.clockShape == ClockShape.CIRCLE ||
+                currentAppearance.clockShape == ClockShape.COOKIE ||
+                currentAppearance.clockShape == ClockShape.CLOVER
+            )
 
         val clockW: Float
         val clockH: Float
@@ -483,10 +485,12 @@ class CarSurfaceRenderer(
         )
         if (availRect.width() <= 0f || availRect.height() <= 0f) return
 
-        val needsSquare = currentAppearance.clockStyle == ClockStyle.ANALOG ||
-            currentAppearance.clockShape == ClockShape.CIRCLE ||
-            currentAppearance.clockShape == ClockShape.COOKIE ||
-            currentAppearance.clockShape == ClockShape.CLOVER
+        val needsSquare = currentAppearance.clockFace != ClockFace.MOTO_OVERLAP && (
+            currentAppearance.clockStyle == ClockStyle.ANALOG ||
+                currentAppearance.clockShape == ClockShape.CIRCLE ||
+                currentAppearance.clockShape == ClockShape.COOKIE ||
+                currentAppearance.clockShape == ClockShape.CLOVER
+            )
 
         val cardRect = if (needsSquare) {
             val side = min(availRect.width(), availRect.height())

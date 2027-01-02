@@ -96,10 +96,11 @@ fun ClockOptionsCard(
             ) {
                 ClockLivePreview(appearance = appearance)
 
-                // Face selector (Moto Empilé, Anneau, Poster, Verre, Minimal)
+                // Face selector (Moto Duo, Moto Empilé, Anneau, Poster, Verre, Minimal)
                 OptionChipSection(title = stringResource(R.string.clock_face_title)) {
                     ClockFace.entries.forEach { face ->
                         val labelRes = when (face) {
+                            ClockFace.MOTO_OVERLAP -> R.string.clock_face_moto_overlap
                             ClockFace.MOTO_LAYERED -> R.string.clock_face_moto_layered
                             ClockFace.MOTO_RING -> R.string.clock_face_moto_ring
                             ClockFace.MOTO_POSTER -> R.string.clock_face_moto_poster
@@ -128,6 +129,7 @@ fun ClockOptionsCard(
                     ) {
                         ClockColorTheme.entries.forEach { theme ->
                             val labelRes = when (theme) {
+                                ClockColorTheme.SKY -> R.string.clock_color_sky
                                 ClockColorTheme.DYNAMIC -> R.string.clock_color_dynamic
                                 ClockColorTheme.OCEAN -> R.string.clock_color_ocean
                                 ClockColorTheme.CORAL -> R.string.clock_color_coral
@@ -203,25 +205,27 @@ fun ClockOptionsCard(
 
                 // Digital options
                 if (appearance.clockStyle == ClockStyle.DIGITAL) {
-                    OptionChipSection(title = stringResource(R.string.clock_layout_title)) {
-                        FilterChip(
-                            selected = appearance.clockDigitalLayout == ClockDigitalLayout.AUTO,
-                            onClick = { onClockLayoutChange(ClockDigitalLayout.AUTO) },
-                            label = { Text(stringResource(R.string.clock_layout_auto)) },
-                            modifier = Modifier.testTag("clock_layout_auto_chip"),
-                        )
-                        FilterChip(
-                            selected = appearance.clockDigitalLayout == ClockDigitalLayout.STACKED,
-                            onClick = { onClockLayoutChange(ClockDigitalLayout.STACKED) },
-                            label = { Text(stringResource(R.string.clock_layout_stacked)) },
-                            modifier = Modifier.testTag("clock_layout_stacked_chip"),
-                        )
-                        FilterChip(
-                            selected = appearance.clockDigitalLayout == ClockDigitalLayout.HORIZONTAL,
-                            onClick = { onClockLayoutChange(ClockDigitalLayout.HORIZONTAL) },
-                            label = { Text(stringResource(R.string.clock_layout_horizontal)) },
-                            modifier = Modifier.testTag("clock_layout_horizontal_chip"),
-                        )
+                    if (appearance.clockFace != ClockFace.MOTO_OVERLAP) {
+                        OptionChipSection(title = stringResource(R.string.clock_layout_title)) {
+                            FilterChip(
+                                selected = appearance.clockDigitalLayout == ClockDigitalLayout.AUTO,
+                                onClick = { onClockLayoutChange(ClockDigitalLayout.AUTO) },
+                                label = { Text(stringResource(R.string.clock_layout_auto)) },
+                                modifier = Modifier.testTag("clock_layout_auto_chip"),
+                            )
+                            FilterChip(
+                                selected = appearance.clockDigitalLayout == ClockDigitalLayout.STACKED,
+                                onClick = { onClockLayoutChange(ClockDigitalLayout.STACKED) },
+                                label = { Text(stringResource(R.string.clock_layout_stacked)) },
+                                modifier = Modifier.testTag("clock_layout_stacked_chip"),
+                            )
+                            FilterChip(
+                                selected = appearance.clockDigitalLayout == ClockDigitalLayout.HORIZONTAL,
+                                onClick = { onClockLayoutChange(ClockDigitalLayout.HORIZONTAL) },
+                                label = { Text(stringResource(R.string.clock_layout_horizontal)) },
+                                modifier = Modifier.testTag("clock_layout_horizontal_chip"),
+                            )
+                        }
                     }
 
                     OptionChipSection(title = stringResource(R.string.clock_time_format_title)) {
@@ -239,7 +243,7 @@ fun ClockOptionsCard(
                             )
                         }
                     }
-                } else {
+                } else if (appearance.clockFace != ClockFace.MOTO_OVERLAP) {
                     // Analog hands style
                     OptionChipSection(title = stringResource(R.string.clock_hands_title)) {
                         ClockAnalogHands.entries.forEach { hands ->
@@ -258,23 +262,25 @@ fun ClockOptionsCard(
                     }
                 }
 
-                // Shape selector (hidden only when Minimal has no shell)
+                // Shape selector (hidden when Minimal or Moto Duo define their own geometry)
                 if (appearance.clockFace != ClockFace.MINIMAL) {
-                    OptionChipSection(title = stringResource(R.string.clock_shape_title)) {
-                        ClockShape.entries.forEach { shape ->
-                            val labelRes = when (shape) {
-                                ClockShape.SQUIRCLE -> R.string.clock_shape_squircle
-                                ClockShape.CIRCLE -> R.string.clock_shape_circle
-                                ClockShape.PILL -> R.string.clock_shape_pill
-                                ClockShape.COOKIE -> R.string.clock_shape_cookie
-                                ClockShape.CLOVER -> R.string.clock_shape_clover
+                    if (appearance.clockFace != ClockFace.MOTO_OVERLAP) {
+                        OptionChipSection(title = stringResource(R.string.clock_shape_title)) {
+                            ClockShape.entries.forEach { shape ->
+                                val labelRes = when (shape) {
+                                    ClockShape.SQUIRCLE -> R.string.clock_shape_squircle
+                                    ClockShape.CIRCLE -> R.string.clock_shape_circle
+                                    ClockShape.PILL -> R.string.clock_shape_pill
+                                    ClockShape.COOKIE -> R.string.clock_shape_cookie
+                                    ClockShape.CLOVER -> R.string.clock_shape_clover
+                                }
+                                FilterChip(
+                                    selected = appearance.clockShape == shape,
+                                    onClick = { onClockShapeChange(shape) },
+                                    label = { Text(stringResource(labelRes)) },
+                                    modifier = Modifier.testTag("clock_shape_${shape.name.lowercase()}_chip"),
+                                )
                             }
-                            FilterChip(
-                                selected = appearance.clockShape == shape,
-                                onClick = { onClockShapeChange(shape) },
-                                label = { Text(stringResource(labelRes)) },
-                                modifier = Modifier.testTag("clock_shape_${shape.name.lowercase()}_chip"),
-                            )
                         }
                     }
 
@@ -322,7 +328,7 @@ fun ClockOptionsCard(
                     testTag = "clock_show_seconds_switch",
                 )
 
-                if (appearance.clockStyle == ClockStyle.ANALOG) {
+                if (appearance.clockStyle == ClockStyle.ANALOG && appearance.clockFace != ClockFace.MOTO_OVERLAP) {
                     ClockSwitchRow(
                         label = stringResource(R.string.clock_option_numerals),
                         checked = appearance.clockShowNumerals,

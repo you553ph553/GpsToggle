@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -50,6 +52,7 @@ import com.example.ClockThemePalette
 import com.example.ExpressiveButtonShape
 import com.example.ExpressivePalette
 import com.example.MorphingExpressiveShape
+import com.example.MotoOverlapGeometry
 import com.example.WallpaperStorage
 import com.example.formatMotoDateParts
 import com.example.resolveUse24Hour
@@ -208,6 +211,24 @@ internal fun ClockLivePreview(appearance: AppearanceSettings) {
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = appearance.wallpaperDim)),
             )
+        }
+
+        if (appearance.clockFace == ClockFace.MOTO_OVERLAP) {
+            MotoOverlapClockPreview(
+                cal = cal,
+                hourText = hourText,
+                minuteText = minuteText,
+                dateLabel = "${dateParts.weekday} ${dateParts.dayNumber}",
+                isAnalog = appearance.clockStyle == ClockStyle.ANALOG,
+                showDate = appearance.clockShowDate,
+                showSeconds = appearance.clockShowSeconds,
+                circleBg = clockColors.overlapCircleBg.toComposeColor(),
+                backRectBg = clockColors.overlapBackRectBg.toComposeColor(),
+                hourHandColor = clockColors.overlapHourHand.toComposeColor(),
+                minuteHandColor = clockColors.overlapMinuteHand.toComposeColor(),
+                secondHandColor = clockColors.secondaryAccent.toComposeColor(),
+            )
+            return@Box
         }
 
         Box(
@@ -776,6 +797,164 @@ private fun AnalogClockPreview(
                         letterSpacing = 0.4.sp,
                     ),
                     color = dateTextColor,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MotoOverlapClockPreview(
+    cal: Calendar,
+    hourText: String,
+    minuteText: String,
+    dateLabel: String,
+    isAnalog: Boolean,
+    showDate: Boolean,
+    showSeconds: Boolean,
+    circleBg: Color,
+    backRectBg: Color,
+    hourHandColor: Color,
+    minuteHandColor: Color,
+    secondHandColor: Color,
+) {
+    val compW = 166.dp
+    val compH = compW * MotoOverlapGeometry.ASPECT_HEIGHT_PER_WIDTH
+    val backLeft = compW * MotoOverlapGeometry.BACK_LEFT_RATIO
+    val backTop = compW * MotoOverlapGeometry.BACK_TOP_RATIO
+    val backW = compW * (MotoOverlapGeometry.BACK_RIGHT_RATIO - MotoOverlapGeometry.BACK_LEFT_RATIO)
+    val backH = compW * (MotoOverlapGeometry.BACK_BOTTOM_RATIO - MotoOverlapGeometry.BACK_TOP_RATIO)
+    val circleSize = compW * (MotoOverlapGeometry.CIRCLE_R_RATIO * 2f)
+
+    Box(modifier = Modifier.size(width = compW, height = compH)) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            // Back rounded rectangle (bottom-right)
+            val bLeft = w * MotoOverlapGeometry.BACK_LEFT_RATIO
+            val bTop = w * MotoOverlapGeometry.BACK_TOP_RATIO
+            val bRight = w * MotoOverlapGeometry.BACK_RIGHT_RATIO
+            val bBottom = w * MotoOverlapGeometry.BACK_BOTTOM_RATIO
+            val bCorner = w * MotoOverlapGeometry.BACK_CORNER_RATIO
+            drawRoundRect(
+                color = backRectBg,
+                topLeft = Offset(bLeft, bTop),
+                size = Size(bRight - bLeft, bBottom - bTop),
+                cornerRadius = CornerRadius(bCorner, bCorner),
+            )
+
+            // Front circle (top-left)
+            val cx = w * MotoOverlapGeometry.CIRCLE_CX_RATIO
+            val cy = w * MotoOverlapGeometry.CIRCLE_CY_RATIO
+            val circleR = w * MotoOverlapGeometry.CIRCLE_R_RATIO
+            drawCircle(
+                color = circleBg,
+                radius = circleR,
+                center = Offset(cx, cy),
+            )
+
+            if (isAnalog) {
+                val seconds = cal.get(Calendar.SECOND)
+                val minutes = cal.get(Calendar.MINUTE) + seconds / 60f
+                val hours = (cal.get(Calendar.HOUR) % 12) + minutes / 60f
+
+                // Hour hand underneath (thick flat rounded capsule)
+                val hourAngle = (hours * 30.0 - 90.0) * PI / 180.0
+                drawLine(
+                    color = hourHandColor,
+                    start = Offset(cx, cy),
+                    end = Offset(
+                        cx + circleR * MotoOverlapGeometry.HOUR_HAND_LEN_RATIO * cos(hourAngle).toFloat(),
+                        cy + circleR * MotoOverlapGeometry.HOUR_HAND_LEN_RATIO * sin(hourAngle).toFloat(),
+                    ),
+                    strokeWidth = circleR * MotoOverlapGeometry.HOUR_HAND_STROKE_RATIO,
+                    cap = StrokeCap.Round,
+                )
+
+                // Minute hand on top (sleeker darker rounded capsule, no center pin)
+                val minuteAngle = (minutes * 6.0 - 90.0) * PI / 180.0
+                drawLine(
+                    color = minuteHandColor,
+                    start = Offset(cx, cy),
+                    end = Offset(
+                        cx + circleR * MotoOverlapGeometry.MINUTE_HAND_LEN_RATIO * cos(minuteAngle).toFloat(),
+                        cy + circleR * MotoOverlapGeometry.MINUTE_HAND_LEN_RATIO * sin(minuteAngle).toFloat(),
+                    ),
+                    strokeWidth = circleR * MotoOverlapGeometry.MINUTE_HAND_STROKE_RATIO,
+                    cap = StrokeCap.Round,
+                )
+
+                if (showSeconds) {
+                    val secAngle = (seconds * 6.0 - 90.0) * PI / 180.0
+                    drawLine(
+                        color = secondHandColor,
+                        start = Offset(
+                            cx - circleR * MotoOverlapGeometry.SECOND_HAND_TAIL_RATIO * cos(secAngle).toFloat(),
+                            cy - circleR * MotoOverlapGeometry.SECOND_HAND_TAIL_RATIO * sin(secAngle).toFloat(),
+                        ),
+                        end = Offset(
+                            cx + circleR * MotoOverlapGeometry.SECOND_HAND_LEN_RATIO * cos(secAngle).toFloat(),
+                            cy + circleR * MotoOverlapGeometry.SECOND_HAND_LEN_RATIO * sin(secAngle).toFloat(),
+                        ),
+                        strokeWidth = (circleR * MotoOverlapGeometry.SECOND_HAND_STROKE_RATIO).coerceAtLeast(1.5.dp.toPx()),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        }
+
+        if (!isAnalog) {
+            Box(
+                modifier = Modifier.size(circleSize),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = hourText,
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 44.sp,
+                        letterSpacing = (-1.6).sp,
+                    ),
+                    color = minuteHandColor,
+                    maxLines = 1,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .offset(x = backLeft, y = backTop)
+                    .size(width = backW, height = backH)
+                    .padding(end = 12.dp, bottom = if (showDate) 24.dp else 10.dp),
+                contentAlignment = Alignment.BottomEnd,
+            ) {
+                Text(
+                    text = minuteText,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 30.sp,
+                        letterSpacing = (-1.2).sp,
+                    ),
+                    color = minuteHandColor,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        if (showDate) {
+            Box(
+                modifier = Modifier
+                    .offset(x = backLeft, y = backTop)
+                    .size(width = backW, height = backH)
+                    .padding(end = 12.dp, bottom = 9.dp),
+                contentAlignment = Alignment.BottomEnd,
+            ) {
+                Text(
+                    text = dateLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.5.sp,
+                    ),
+                    color = if (isAnalog) minuteHandColor else minuteHandColor.copy(alpha = 0.85f),
                     maxLines = 1,
                 )
             }
